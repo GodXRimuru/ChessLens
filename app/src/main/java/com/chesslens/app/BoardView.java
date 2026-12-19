@@ -2,19 +2,44 @@ package com.chesslens.app;
 
 import android.content.Context;
 import android.graphics.*;
+import android.view.MotionEvent;
 import android.view.View;
 import com.chesslens.core.Fen;
 
 /** Draws a position from a FEN with the engine's best-move arrow. Square, fills the available width. */
 final class BoardView extends View {
-    private String fen = Fen.START; private boolean flipped; private int arrowFrom = -1, arrowTo = -1, mark = -1; private boolean coords = true;
+    interface OnSquareTapListener { void onTap(int square); }
+    private String fen = Fen.START; private boolean flipped; private int arrowFrom = -1, arrowTo = -1, mark = -1, lastFrom = -1, checkSquare = -1, selected = -1;
+    private int[] legalTargets = new int[0]; private boolean coords = true; private OnSquareTapListener tapListener;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), tp = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final String G = "\u265A\u265B\u265C\u265D\u265E\u265F";   // king..pawn (filled glyphs), shown in text style below
 
     BoardView(Context c) { super(c); tp.setTextAlign(Paint.Align.CENTER); }
     void setCoords(boolean v) { coords = v; }
     void set(String fen, boolean flipped, int from, int to, int mark) {
-        this.fen = fen == null ? Fen.START : fen; this.flipped = flipped; arrowFrom = from; arrowTo = to; this.mark = mark; invalidate();
+        this.fen = fen == null ? Fen.START : fen; this.flipped = flipped; arrowFrom = from; arrowTo = to; this.mark = mark;
+        lastFrom = -1; checkSquare = selected = -1; legalTargets = new int[0]; invalidate();
+    }
+    void setInteractive(String fen, boolean flipped, int selected, int[] legalTargets, int lastFrom, int lastTo, int checkSquare) {
+        this.fen = fen == null ? Fen.START : fen; this.flipped = flipped; this.selected = selected; this.legalTargets = legalTargets == null ? new int[0] : legalTargets;
+        this.lastFrom = lastFrom; this.mark = lastTo; this.checkSquare = checkSquare; arrowFrom = arrowTo = -1; invalidate();
+    }
+    void setOnSquareTapListener(OnSquareTapListener listener) {
+        tapListener = listener; setClickable(listener != null);
+    }
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        if (tapListener == null) return false;
+        if (e.getAction() == MotionEvent.ACTION_UP) {
+            float q = getWidth() / 8f; int col = Math.min(7, Math.max(0, (int) (e.getX() / q)));
+            int row = Math.min(7, Math.max(0, (int) (e.getY() / q)));
+            int file = flipped ? 7 - col : col, rank = flipped ? row : 7 - row;
+            tapListener.onTap(file + rank * 8); performClick(); return true;
+        }
+        return true;
+    }
+    @Override public boolean performClick() {
+        super.performClick();
+        return true;
     }
     @Override protected void onMeasure(int w, int h) { int s = MeasureSpec.getSize(w); setMeasuredDimension(s, s); }
 
@@ -26,8 +51,14 @@ final class BoardView extends View {
         try { b = Fen.expand(fen); } catch (Exception e) { b = new char[64]; }
         for (int sq = 0; sq < 64; sq++) {
             boolean light = (sq % 8 + sq / 8) % 2 == 1; float x = cx(sq, q) - q / 2, y = cy(sq, q) - q / 2;
-            p.setColor(sq == mark ? (light ? 0xFF7FD9B4 : 0xFF2FA37A) : light ? 0xFFD3D6DC : 0xFF4B505B); c.drawRect(x, y, x + q, y + q, p);
+            int color = light ? 0xFFD3D6DC : 0xFF4B505B;
+            if (sq == mark || sq == lastFrom) color = light ? 0xFFE6D98A : 0xFFB8A95E;
+            if (sq == selected) color = light ? 0xFFB9E6A1 : 0xFF86B75E;
+            if (sq == checkSquare) color = light ? 0xFFF08080 : 0xFFCB4B4B;
+            p.setColor(color); c.drawRect(x, y, x + q, y + q, p);
         }
+        p.setColor(0xAA14392E);
+        for (int sq : legalTargets) c.drawCircle(cx(sq, q), cy(sq, q), q * (b[sq] == 0 ? 0.13f : 0.38f), p);
         if (coords) {
             tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(q * 0.2f); tp.setTextAlign(Paint.Align.LEFT);
             for (int i = 0; i < 8; i++) {

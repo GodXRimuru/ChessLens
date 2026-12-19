@@ -15,7 +15,7 @@ final class FloatPanel extends FrameLayout {
     private final int slop; private boolean pendingRefresh, captureHidden; private String chipLabel;
 
     // views updated by refresh()
-    private TextView bubbleEval, pillEval, pillLabel, xTitle, xSub, xEval, xMove, xBest, xAcc, xStatus;
+    private TextView bubbleEval, pillEval, pillLabel, xTitle, xSub, xEval, xMove, xBest, xAcc, xStatus, xOpening;
     private LinearLayout xChipHolder; private View xBarFill, xBarBox; private IconView pillPause, xPauseIcon, xArrowIcon; private TextView xPauseText, xArrowText;
 
     FloatPanel(Context c, WindowManager wm, WindowManager.LayoutParams lp, Host host, int mode) {
@@ -83,6 +83,8 @@ final class FloatPanel extends FrameLayout {
         xBarBox = new FrameLayout(ctx); xBarBox.setBackground(Ui.rounded(ctx, 0xFF2A2D35, 4, 0)); xBarFill = new View(ctx); xBarFill.setBackground(Ui.rounded(ctx, 0xFFF2F3F5, 4, 0));
         ((FrameLayout) xBarBox).addView(xBarFill, new FrameLayout.LayoutParams(0, -1));
         LinearLayout.LayoutParams bp = Ui.lp(-1, Ui.dp(ctx, 7)); bp.topMargin = Ui.dp(ctx, 10); card.addView(xBarBox, bp);
+        xOpening = Ui.text(ctx, "Opening \u00B7 waiting for a position", 11.5f, Ui.TEXT2, false);
+        xOpening.setPadding(0, Ui.dp(ctx, 8), 0, 0); card.addView(xOpening);
 
         LinearLayout mv = Ui.vbox(ctx); mv.setBackground(Ui.rounded(ctx, 0xFF1C1F25, 12, Ui.BORDER)); mv.setPadding(p, Ui.dp(ctx, 12), p, Ui.dp(ctx, 12));
         LinearLayout top = Ui.hbox(ctx); xMove = Ui.text(ctx, "Waiting for a move", 19, Ui.TEXT, true); top.addView(xMove, Ui.weight(1)); mv.addView(top);
@@ -121,6 +123,7 @@ final class FloatPanel extends FrameLayout {
         if (pillEval != null) { pillEval.setText(ev); pillLabel.setText(m == null ? "scanning" : m.label); pillPause.set(Live.paused ? IconView.PLAY : IconView.PAUSE, Ui.TEXT); }
         if (xEval != null) {
             xSub.setText("Stockfish \u00B7 Depth " + Prefs.depth(ctx)); xEval.setText(ev);
+            xOpening.setText(Live.opening.isEmpty() ? "Opening \u00B7 identifying..." : "Opening \u00B7 " + Live.opening);
             float share = m == null ? 0.5f : (float) (com.chesslens.core.Rater.wp(Math.max(-1500, Math.min(1500, m.evalCp))) / 100.0);
             xBarBox.setVisibility(Prefs.evalBar(ctx) ? VISIBLE : GONE);
             xBarBox.post(() -> { ViewGroup.LayoutParams bl = xBarFill.getLayoutParams(); bl.width = Math.round(xBarBox.getWidth() * share); xBarFill.setLayoutParams(bl); });

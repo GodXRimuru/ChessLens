@@ -21,14 +21,16 @@ final class HomeScreen extends Screen {
         TextView name = Ui.text(a, "CHESSLENS", 18, Ui.TEXT, true); name.setLetterSpacing(0.1f); name.setPadding(Ui.dp(a, 10), 0, 0, 0); head.addView(name, Ui.weight(1));
         pill = Ui.chip(a, "", 0x2200D99A, Ui.ACCENT); pill.setTextSize(10.5f); head.addView(pill); head.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 4)); c.addView(head);
 
-        TextView w1 = Ui.text(a, "Welcome back", 13, Ui.TEXT2, false); w1.setPadding(Ui.dp(a, 2), Ui.dp(a, 16), 0, 0); c.addView(w1);
-        TextView w2 = Ui.text(a, "Analyse any game on your screen", 22, Ui.TEXT, true); w2.setPadding(Ui.dp(a, 2), Ui.dp(a, 4), 0, Ui.dp(a, 16)); c.addView(w2);
+        TextView w1 = Ui.text(a, "PLAY \u00B7 REVIEW \u00B7 IMPROVE", 11.5f, Ui.GOLD, true); w1.setLetterSpacing(0.09f); w1.setPadding(Ui.dp(a, 2), Ui.dp(a, 18), 0, 0); c.addView(w1);
+        TextView w2 = Ui.text(a, "Every move,\nunderstood.", 28, Ui.TEXT, true); w2.setPadding(Ui.dp(a, 2), Ui.dp(a, 6), 0, Ui.dp(a, 18)); c.addView(w2);
 
         startBox = Ui.vbox(a); startBox.setGravity(Gravity.CENTER); startBox.setPadding(Ui.dp(a, 16), Ui.dp(a, 24), Ui.dp(a, 16), Ui.dp(a, 24));
         startIcon = new IconView(a, IconView.CAPTURE, 0xFF06241B, 32); startLabel = Ui.text(a, "START ANALYSIS", 18, 0xFF06241B, true); startLabel.setLetterSpacing(0.05f); startLabel.setPadding(0, Ui.dp(a, 10), 0, 0);
         startSub = Ui.text(a, "Scan board, capture screen, rate every move", 12, 0xFF0B4F3B, false); startSub.setPadding(0, Ui.dp(a, 5), 0, 0);
         startBox.addView(startIcon); startBox.addView(startLabel); startBox.addView(startSub); startBox.setOnClickListener(v -> { if (Live.running) a.stopAnalysis(); else a.startAnalysis(); refresh(); });
         c.addView(startBox, Ui.lp(-1, -2));
+        c.addView(Ui.button(a, "Play vs Stockfish", false, v -> a.push(new PlayScreen(a))),
+                Ui.margins(Ui.lp(-1, -2), a, 0, 10, 0, 0));
 
         LinearLayout two = Ui.hbox(a); two.setPadding(0, Ui.dp(a, 12), 0, 0); two.setBaselineAligned(false);
         LinearLayout cap = Ui.card(a); cap.setOnClickListener(v -> a.selectTab(MainActivity.CAPTURE)); cap.addView(new IconView(a, IconView.CAPTURE, Ui.ACCENT, 24));

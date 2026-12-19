@@ -56,6 +56,11 @@ final class GameStore {
         IO.execute(() -> { ensure(app); synchronized (GameStore.class) { games.remove(g); } flush(app); main.post(after); });
     }
 
+    static void clear(Context c, Runnable after, android.os.Handler main) {
+        Context app = c.getApplicationContext();
+        IO.execute(() -> { ensure(app); synchronized (GameStore.class) { games.clear(); } flush(app); main.post(after); });
+    }
+
     private static void flush(Context app) {
         try {
             JSONArray a = new JSONArray();

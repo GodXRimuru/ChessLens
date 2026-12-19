@@ -35,6 +35,17 @@ public final class Templates {
 
     /** Best piece type (lower-case letter) by intersection-over-union of silhouettes. */
     public char bestPiece(float[] sil) {
+        return bestPieceMatch(sil).piece;
+    }
+
+    public static final class Match {
+        public final char piece;
+        public final double confidence;
+        Match(char piece, double confidence) { this.piece = piece; this.confidence = confidence; }
+    }
+
+    /** Best piece type and its overlap score; callers can reject uncertain readings. */
+    public Match bestPieceMatch(float[] sil) {
         char best = '?'; double bs = -1;
         for (Map.Entry<Character, float[]> e : piece.entrySet()) {
             float[] t = e.getValue(); double mn = 0, mx = 0;
@@ -42,7 +53,7 @@ public final class Templates {
             double s = mx > 0 ? mn / mx : 0;
             if (s > bs) { bs = s; best = e.getKey(); }
         }
-        return best;
+        return new Match(best, Math.max(0, bs));
     }
 
     /** '8' => white at bottom, '1' => white at top. */

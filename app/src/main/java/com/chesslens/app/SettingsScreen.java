@@ -16,6 +16,13 @@ final class SettingsScreen extends Screen {
         LinearLayout g = Ui.group(a);
         Ui.addRows(g, Ui.infoRow(a, "Theme", "Dark charcoal", Ui.TEXT2), Ui.navRow(a, "Notification preferences", null, v -> a.openNotifSettings())); c.addView(g);
 
+        c.addView(Ui.label(a, "Board & feedback"));
+        LinearLayout pref = Ui.group(a);
+        Ui.addRows(pref, Ui.toggleRow(a, "Haptic feedback", "Vibration on board taps and moves", Prefs.haptics(a), on -> Prefs.put(a, Prefs.HAPTICS, on)),
+                Ui.toggleRow(a, "Sound effects", "Short confirmation sound for moves", Prefs.sound(a), on -> Prefs.put(a, Prefs.SOUND, on)),
+                Ui.toggleRow(a, "White at bottom", "Use the White-side board orientation", Prefs.whiteBottom(a), on -> Prefs.put(a, Prefs.WHITE_BOTTOM, on)));
+        c.addView(pref);
+
         c.addView(Ui.label(a, "Analysis"));
         LinearLayout an = Ui.group(a);
         Ui.addRows(an, Ui.toggleRow(a, "Show evaluation bar", null, Prefs.evalBar(a), on -> Prefs.put(a, Prefs.EVALBAR, on)),

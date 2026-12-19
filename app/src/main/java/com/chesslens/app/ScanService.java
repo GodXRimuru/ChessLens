@@ -67,7 +67,7 @@ public class ScanService extends Service {
         lp.gravity = Gravity.TOP | Gravity.START;
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         wm.addView(overlay, lp);
-        Live.running = true; Live.paused = false; Live.arrowsHidden = false; Live.engineMissing = false; Live.current = null; Live.status = "Scanning for a chess board...";
+        Live.running = true; Live.paused = false; Live.arrowsHidden = false; Live.engineMissing = false; Live.current = null; Live.opening = ""; Live.status = "Scanning for a chess board...";
         if (Prefs.floater(this)) addPanel();
         applyPrefs();
 
@@ -197,12 +197,13 @@ public class ScanService extends Service {
         try {
             Templates tpl = Templates.load(getAssets().open("templates.txt"));
             Book book = Book.load(getAssets().open("book.txt"));
+            Openings openings = Openings.load(getAssets().open("openings.txt"));
             File exe = new File(getApplicationInfo().nativeLibraryDir, "libstockfish.so");
             if (!exe.exists()) { Live.engineMissing = true; status("Stockfish is missing from this build (arm64 phones only)."); return; }
             int curThreads = Prefs.threads(this), curHash = Prefs.hash(this);
             eng = new Engine(exe.getPath(), curThreads, curHash);
             GameTracker tracker = new GameTracker(eng, book);
-            BoardReader.Scan last = null; int[] prevSig = null; boolean[] touch = new boolean[64]; boolean shown = false; long lastFull = 0; boolean wasPaused = false; long lastMove = 0; int misses = 0, ticks = 0;
+            BoardReader.Scan last = null; int[] prevSig = null, candidateSig = null; boolean[] touch = new boolean[64]; boolean shown = false; long lastFull = 0; boolean wasPaused = false; long lastMove = 0; int misses = 0, ticks = 0, stableTicks = 0;
             while (running) {
                 Thread.sleep(Math.max(100, 1000 / Math.max(1, Prefs.fps(this))));
                 Rater.DEPTH = Prefs.depth(this);
@@ -211,10 +212,10 @@ public class ScanService extends Service {
                 if (++ticks % 8 == 1) main.post(this::applyPrefs);   // prefs change rarely: don't churn the main thread every tick
                 if (checkRotation()) { last = null; prevSig = null; shown = false; overlay.setState(null); }
                 if (Live.paused) {
-                    if (!wasPaused) { wasPaused = true; main.post(() -> overlay.setVisibility(View.INVISIBLE)); status("Analysis paused"); }
+                    if (!wasPaused) { wasPaused = true; main.post(() -> overlay.setAlpha(0f)); status("Analysis paused"); }
                     drain(); continue;
                 }
-                if (wasPaused) { wasPaused = false; last = null; shown = false; overlay.setState(null); main.post(() -> overlay.setVisibility(View.VISIBLE)); status("Scanning for a chess board..."); }
+                if (wasPaused) { wasPaused = false; last = null; shown = false; overlay.setState(null); main.post(() -> overlay.setAlpha(Prefs.opacity(this) / 100f)); status("Scanning for a chess board..."); }
                 int[] px = last == null ? latestOrCached() : grab(); if (px == null) continue;
                 long now = SystemClock.elapsedRealtime(); boolean changed;
                 if (last == null) changed = now - lastFull > 1200;
@@ -224,16 +225,33 @@ public class ScanService extends Service {
                     for (int i = 0; i < 64 && !changed; i++) if (!touch[i] && !pnl[i] && Math.abs(sig[i] - prevSig[i]) > 8) changed = true;
                 }
                 if (!changed) continue;
+                if (last != null) {
+                    int[] sig = signature(px, W, last.board);
+                    boolean stable = candidateSig != null;
+                    if (stable) for (int i = 0; i < 64; i++) if (Math.abs(sig[i] - candidateSig[i]) > 4) { stable = false; break; }
+                    if (stable) stableTicks++; else { candidateSig = sig; stableTicks = 1; }
+                    if (stableTicks < 2) continue;
+                }
                 if (panel != null && panel.isDragging()) continue;   // don't scan (or hide the panel) under the user's finger; retried next tick
                 // While searching, every 3rd attempt also hides the panel in case it sits on top of the board.
                 boolean hidePanel = last != null ? any(panelSquares(last.board)) : (misses % 3 == 2);
                 if (shown || hidePanel) {   // the overlay is part of the capture, so hide it for one clean frame (alpha, never INVISIBLE: keeps touch alive)
-                    main.post(() -> { overlay.setVisibility(View.INVISIBLE); if (hidePanel && panel != null) panel.setCaptureHidden(true); }); Thread.sleep(170);
+                    main.post(() -> { overlay.setAlpha(0f); if (hidePanel && panel != null) panel.setCaptureHidden(true); }); Thread.sleep(100);
                     int[] clean = grab(); if (clean != null) px = clean;
                 }
                 lastFull = SystemClock.elapsedRealtime();
-                BoardReader.Scan s = BoardReader.scan(px, W, H, tpl);
-                if (s == null) { last = null; shown = false; misses++; overlay.setState(null); main.post(this::showAll); status("Looking for a chess board..."); continue; }
+                BoardReader.Scan s = BoardReader.scan(px, W, H, tpl, last == null ? null : last.board);
+                main.post(this::showAll);
+                candidateSig = null; stableTicks = 0;
+                if (s == null) {
+                    misses++;
+                    if (misses >= 3) { last = null; prevSig = null; shown = false; overlay.setState(null); status("Looking for a chess board..."); }
+                    continue;
+                }
+                if (s.confidence < 0.38) {
+                    if (++misses >= 3) { last = null; prevSig = null; shown = false; overlay.setState(null); }
+                    status("Board found - checking piece positions..."); continue;
+                }
                 misses = 0;
                 last = s; prevSig = signature(px, W, s.board); touch = new boolean[64];
                 status("Board found - rating moves...");
@@ -244,10 +262,9 @@ public class ScanService extends Service {
                     st.playedBest = r.moveUci.equals(r.rating.best);
                     st.badge = BadgeArt.make(r.rating.label, 160);
                     touch = touched(st); overlay.setState(st); shown = true;
-                    record(r, s.whiteAtBottom, lastMove); lastMove = System.currentTimeMillis();
+                    record(r, s.whiteAtBottom, lastMove, openings); lastMove = System.currentTimeMillis();
                     status(r.rating.label + " (" + r.san + ")");
                 } else { overlay.setState(null); shown = false; }
-                main.post(this::showAll);
             }
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
@@ -256,17 +273,18 @@ public class ScanService extends Service {
         } finally { if (eng != null) eng.close(); main.post(this::showAll); }
     }
 
-    private void showAll() { if (overlay != null) overlay.setVisibility(View.VISIBLE); if (panel != null) { panel.setVisibility(View.VISIBLE); panel.setCaptureHidden(false); } }
+    private void showAll() { if (overlay != null) overlay.setAlpha(Prefs.opacity(this) / 100f); if (panel != null) { panel.setVisibility(View.VISIBLE); panel.setCaptureHidden(false); } }
 
     /** Adds a rated move to the current game (a new game starts after a 10 minute gap or when a game gets very long) and saves it. */
-    private void record(GameTracker.Result r, boolean whiteAtBottom, long lastMoveTime) {
+    private void record(GameTracker.Result r, boolean whiteAtBottom, long lastMoveTime, Openings openings) {
         long now = System.currentTimeMillis(); Game g = game;
         if (g == null || (lastMoveTime > 0 && now - lastMoveTime > 10 * 60 * 1000L) || g.moves.size() >= GameStore.MAX_MOVES) {
-            g = new Game(); g.id = now; g.started = now; g.userWhite = whiteAtBottom; game = g;
+            g = new Game(); g.id = now; g.started = now; g.userWhite = whiteAtBottom; g.mode = "Analysis"; game = g;
         }
         Game.Move m = new Game.Move(); m.white = r.white; m.san = r.san; m.bestSan = r.bestSan; m.label = r.rating.label; m.best = r.rating.best; m.fen = r.fenAfter;
-        m.evalCp = r.evalCp; m.playedTo = r.playedTo; m.bestFrom = r.bestFrom; m.bestTo = r.bestTo; m.loss = r.rating.loss;
-        synchronized (g) { g.moves.add(m); } g.updated = now;
+        m.uci = r.moveUci; m.evalCp = r.evalCp; m.playedTo = r.playedTo; m.bestFrom = r.bestFrom; m.bestTo = r.bestTo; m.loss = r.rating.loss;
+        synchronized (g) { g.moves.add(m); List<String> moves = new java.util.ArrayList<>(); for (Game.Move move : g.moves) moves.add(move.uci); Openings.Info info = openings.identify(moves); g.opening = info == null ? "" : info.toString(); }
+        g.updated = now; Live.opening = g.opening;
         GameStore.save(this, g); Live.current = g;
         main.post(() -> { if (panel != null) panel.refresh(); });
     }

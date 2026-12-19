@@ -12,9 +12,15 @@
 - New `Openings` + `assets/openings.txt` (123 lines, ECO/name/variation, matched by position so transpositions work; keeps last known opening after leaving theory). **Tests pass** (Najdorf B90, Italian, Nimzo E20, transposition). `book.txt` only holds positions (no names) so it is kept for the "Book" rating.
 - `Engine.setStrength / bestMove / stopSearch / newGame` for play mode. **Tested against a fake UCI engine** (real Stockfish not available here).
 - Build: versionName 0.2, Gradle `exportApk` task -> `app/build/export/ChessLens.apk` + `ChessLens_v0.2.apk`; workflow runs core tests, builds, verifies file/zip/package id, uploads both files, release uses the same names.
-- Existing rating code (Rater/Rating/Book/GameTracker) untouched.
+- Rating calculations remain unchanged; `GameTracker` now ignores low-confidence board scans before changing its position state.
 
-## NOT done / NOT verified
-- **ChessLens.apk was NOT built**: this environment has no Android SDK, no Gradle, no network. Run the GitHub Action; first build may reveal compile errors in the Android-side edits (they were only syntax/bracket checked, never compiled against android.jar).
-- Not implemented: Play-vs-Stockfish screen (UI), opening card in Analysis/overlay, Game History upgrades (result/opening/replay/delete-all confirm), new Settings (sound/haptics/orientation), Home/Splash restyle to the reference images, low-confidence move filtering in GameTracker.
-- Device-only tests needed: overlay drag/rotation, capture recovery, board detection in-service, Stockfish on phone.
+## v0.2 continuation
+- Added Play vs Stockfish with side and strength choices, legal-move highlights, last-move/check display, flip, undo, resign and automatic checkmate/draw results. UCI work is serialized on one background executor and games are saved to `GameStore`.
+- Opening names from `Openings.identify()` are shown in Analysis and the expanded overlay; history now displays mode, result and opening, with replay, per-game delete and confirmed clear-all.
+- Added haptics, sound and board-orientation preferences; refreshed Home and Splash styling.
+- Board scanning reuses the known board rectangle instead of searching the full screen for every update, debounces changing positions, filters low-confidence scans, and restores the panel after each clean capture so unsuccessful scans do not leave it hidden.
+
+## Validation and remaining device checks
+- `tools/CoreTests.java` passes after these changes.
+- The GitHub Actions build for this continuation is pending; verify the Android source against the CI build and download its `ChessLens-apk` artifact.
+- Device-only checks remain necessary for overlay drag/rotation, capture recovery, board detection and Stockfish gameplay on a phone.

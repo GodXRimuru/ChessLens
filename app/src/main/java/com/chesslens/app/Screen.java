@@ -12,5 +12,6 @@ abstract class Screen {
     /** Rebuild the views next time the screen is shown (used when values shown on it may have changed). */
     void markDirty() { dirty = true; }
     void onShow() {}
+    void onHide() {}
     void refresh() {}
 }

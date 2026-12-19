@@ -21,6 +21,8 @@ public final class BoardReader {
         public boolean whiteAtBottom;
         public int fromSq = -1, toSq = -1;
         public String placement;
+        /** Mean silhouette-template overlap for occupied squares, from 0 to 1. */
+        public double confidence;
     }
 
     private static int[] longest(int[] counts, double thr) {
@@ -132,21 +134,32 @@ public final class BoardReader {
     }
 
     public static Scan scan(int[] px, int w, int h, Templates t) {
-        Board b = findBoard(px, w, h);
+        return scan(px, w, h, t, null);
+    }
+
+    /** Reads a known board rectangle without the full-screen colour search. */
+    public static Scan scan(int[] px, int w, int h, Templates t, Board knownBoard) {
+        Board b = knownBoard == null ? findBoard(px, w, h) : knownBoard;
         if (b == null) return null;
         Info[][] g = readGrid(px, w, h, b);
         Scan s = new Scan(); s.board = b;
         s.whiteAtBottom = t.bestLabel(labelPattern(px, w, h, b)) == '8';
+        double confidence = 0; int pieces = 0;
         java.util.ArrayList<Integer> to = new java.util.ArrayList<>(), from = new java.util.ArrayList<>();
         for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) {
             char ch = '.';
-            if (g[r][c].sil != null) { ch = t.bestPiece(g[r][c].sil); if (g[r][c].luma > 150) ch = Character.toUpperCase(ch); }
+            if (g[r][c].sil != null) {
+                Templates.Match match = t.bestPieceMatch(g[r][c].sil);
+                ch = match.piece; confidence += match.confidence; pieces++;
+                if (g[r][c].luma > 150) ch = Character.toUpperCase(ch);
+            }
             s.rows[r][c] = ch;
             int sq = s.whiteAtBottom ? c + 8 * (7 - r) : (7 - c) + 8 * r;
             s.b64[sq] = ch == '.' ? 0 : ch;
             if (g[r][c].highlighted) { if (ch == '.') from.add(sq); else to.add(sq); }
         }
         if (!from.isEmpty() && !to.isEmpty()) { s.fromSq = from.get(0); s.toSq = to.get(0); }
+        s.confidence = pieces == 0 ? 0 : confidence / pieces;
         s.placement = Fen.placementOf(s.b64);
         return s;
     }

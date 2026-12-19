@@ -18,6 +18,7 @@ public final class GameTracker {
 
     /** Returns null when nothing changed or the move couldn't be linked to the previous position. */
     public synchronized Result onScan(BoardReader.Scan s) throws IOException {
+        if (s == null || s.confidence < 0.38) return null;
         if (s.placement.equals(lastPlacement)) return null;
         lastPlacement = s.placement;
         Result res = null;

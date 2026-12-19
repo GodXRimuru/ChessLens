@@ -21,7 +21,8 @@ final class Prefs {
 
     // keys + defaults
     static final String THREADS = "threads", HASH = "hash", DEPTH = "depth", FPS = "fps",
-            ARROW = "arrow", BADGE = "badge", OPACITY = "opacity", FLOATER = "floater", OV_STATE = "ov_state", EVALBAR = "evalbar";
+            ARROW = "arrow", BADGE = "badge", OPACITY = "opacity", FLOATER = "floater", OV_STATE = "ov_state", EVALBAR = "evalbar",
+            HAPTICS = "haptics", SOUND = "sound", WHITE_BOTTOM = "white_bottom";
     static int threads(Context c) { return num(c, THREADS, 2); }
     static int hash(Context c) { return num(c, HASH, 64); }
     static int depth(Context c) { return num(c, DEPTH, 16); }
@@ -32,4 +33,7 @@ final class Prefs {
     static boolean floater(Context c) { return bool(c, FLOATER, true); }
     static boolean evalBar(Context c) { return bool(c, EVALBAR, true); }
     static int ovState(Context c) { return num(c, OV_STATE, OV_COLLAPSED); }
+    static boolean haptics(Context c) { return bool(c, HAPTICS, true); }
+    static boolean sound(Context c) { return bool(c, SOUND, false); }
+    static boolean whiteBottom(Context c) { return bool(c, WHITE_BOTTOM, true); }
 }

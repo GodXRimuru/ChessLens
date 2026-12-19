@@ -1,6 +1,7 @@
 package com.chesslens.app;
 
 import android.content.Context;
+import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -10,6 +11,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 
 /** Design-system helpers: colours, cards, buttons, chips and settings rows shared by every screen. */
 final class Ui {
@@ -18,6 +21,7 @@ final class Ui {
             TEXT = 0xFFFFFFFF, TEXT2 = 0xFF92959E, BORDER = 0xFF292D35, RED = 0xFFE42024;
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL), BOLD = Typeface.create("sans-serif", Typeface.BOLD),
             CONDENSED = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+    private static ToneGenerator tone;
 
     static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
 
@@ -134,5 +138,16 @@ final class Ui {
     }
     static void addRows(LinearLayout group, View... rows) {
         for (int i = 0; i < rows.length; i++) { if (i > 0) group.addView(divider(group.getContext())); group.addView(rows[i]); }
+    }
+
+    static void feedback(Context context) {
+        if (Prefs.haptics(context) && context instanceof Activity)
+            ((Activity) context).getWindow().getDecorView().performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        if (Prefs.sound(context)) {
+            synchronized (Ui.class) {
+                if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35);
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 45);
+            }
+        }
     }
 }
