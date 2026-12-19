@@ -55,7 +55,8 @@ jobs:
         run: |
           mkdir -p app/build/export
           zip -qr app/build/export/ChessLens_v0.3.zip . \
-            -x ".git/*" "app/build/*" ".gradle/*" "**/.DS_Store"
+            -x ".git/*" "app/build/*" ".gradle/*" "sf.tar.gz" "stockfish/*" \
+              "app/src/main/jniLibs/*" "**/.DS_Store"
           unzip -tq app/build/export/ChessLens_v0.3.zip
           ls -lh app/build/export
 
