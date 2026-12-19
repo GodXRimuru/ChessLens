@@ -7,9 +7,12 @@ import java.util.List;
 public final class GameTracker {
     public static final class Result {
         public Rating rating; public String moveUci; public int playedTo, bestFrom, bestTo;
+        public boolean white; public String san, bestSan, fenAfter; public int evalCp;   // evalCp: white's point of view
     }
     private final Engine eng; private final Book book;
     private String knownFen, lastPlacement; private Double lastLoss;
+
+    public synchronized String fen() { return knownFen; }
 
     public GameTracker(Engine eng, Book book) { this.eng = eng; this.book = book; }
 
@@ -33,6 +36,8 @@ public final class GameTracker {
                         lastLoss = r.loss;
                         res = new Result(); res.rating = r; res.moveUci = mv; res.playedTo = s.toSq;
                         res.bestFrom = Fen.sq(r.best.substring(0, 2)); res.bestTo = Fen.sq(r.best.substring(2, 4));
+                        res.white = Fen.side(prev) == 'w'; res.fenAfter = a.fen; res.evalCp = res.white ? r.cpPlayed : -r.cpPlayed;
+                        res.san = San.of(prev, mv, legal, a.inCheck); res.bestSan = San.of(prev, r.best, legal, false);
                     }
                     return res;
                 }

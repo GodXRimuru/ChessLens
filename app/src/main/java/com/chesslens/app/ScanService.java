@@ -1,5 +1,6 @@
 package com.chesslens.app;
 
+import com.chesslens.R;
 import android.app.*;
 import android.content.Context;
 import android.content.Intent;
@@ -17,6 +18,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.graphics.Rect;
 import com.chesslens.core.*;
 
 import java.io.File;
@@ -27,6 +29,7 @@ public class ScanService extends Service {
     private static final String TAG = "ChessLens", CH = "chesslens";
     private MediaProjection projection; private VirtualDisplay vd; private ImageReader reader;
     private OverlayView overlay; private WindowManager wm;
+    private FloatPanel panel; private WindowManager.LayoutParams panelLp; private volatile Game game; private volatile boolean userWhite = true;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean running; private Thread worker;
     private int W, H;
@@ -57,6 +60,9 @@ public class ScanService extends Service {
         lp.gravity = Gravity.TOP | Gravity.START;
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         wm.addView(overlay, lp);
+        Live.running = true; Live.paused = false; Live.arrowsHidden = false; Live.engineMissing = false; Live.current = null; Live.status = "Scanning for a chess board...";
+        if (Prefs.floater(this)) addPanel();
+        applyPrefs();
 
         running = true; worker = new Thread(this::loop, "chesslens-worker"); worker.start();
         return START_NOT_STICKY;
@@ -67,7 +73,43 @@ public class ScanService extends Service {
         return new Notification.Builder(this, CH).setContentTitle("ChessLens").setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_menu_view).setContentIntent(pi).setOngoing(true).build();
     }
-    private void status(String t) { ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(1, note(t)); }
+    private void status(String t) {
+        Live.status = t; ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(1, note(t));
+        main.post(() -> { if (panel != null) panel.refresh(); });
+    }
+
+    // ---------- floating evaluator window ----------
+    private void addPanel() {
+        panelLp = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
+        panelLp.gravity = Gravity.TOP | Gravity.START; panelLp.x = Prefs.num(this, "ov_x", Ui.dp(this, 12)); panelLp.y = Prefs.num(this, "ov_y", Ui.dp(this, 120));
+        panel = new FloatPanel(this, wm, panelLp, new FloatPanel.Host() {
+            public void onClose() { stopSelf(); }
+            public void onTogglePause() { Live.paused = !Live.paused; applyPrefs(); if (panel != null) panel.refresh(); }
+            public void onToggleArrows() { Live.arrowsHidden = !Live.arrowsHidden; applyPrefs(); if (panel != null) panel.refresh(); }
+            public void onOpenApp() { Intent i = new Intent(ScanService.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("tab", 2); startActivity(i); }
+            public void onMode(int m) { Prefs.put(ScanService.this, Prefs.OV_STATE, m); }
+        }, Prefs.ovState(this));
+        wm.addView(panel, panelLp);
+    }
+
+    private void applyPrefs() {
+        if (overlay == null) return;
+        overlay.setOptions(Prefs.arrow(this) && !Live.arrowsHidden, Prefs.badge(this)); overlay.setAlpha(Prefs.opacity(this) / 100f);
+        if (panel != null) panel.refresh();
+    }
+
+    /** Board squares covered by the floating panel (they are ignored when looking for changes, and the panel is hidden for clean frames if it sits on the board). */
+    private boolean[] panelSquares(BoardReader.Board b) {
+        boolean[] t = new boolean[64]; if (panel == null || panelLp == null || panel.getWidth() == 0) return t;
+        double q = b.sq(); int l = panelLp.x, tp = panelLp.y, r = l + panel.getWidth(), bt = tp + panel.getHeight();
+        for (int row = 0; row < 8; row++) for (int col = 0; col < 8; col++) {
+            double x0 = b.left + col * q, y0 = b.top + row * q;
+            if (x0 < r && x0 + q > l && y0 < bt && y0 + q > tp) t[row * 8 + col] = true;
+        }
+        return t;
+    }
+    private static boolean any(boolean[] a) { for (boolean x : a) if (x) return true; return false; }
 
     private int[] frame;
     private int[] grab() {
@@ -113,27 +155,39 @@ public class ScanService extends Service {
             Templates tpl = Templates.load(getAssets().open("templates.txt"));
             Book book = Book.load(getAssets().open("book.txt"));
             File exe = new File(getApplicationInfo().nativeLibraryDir, "libstockfish.so");
-            if (!exe.exists()) { status("Stockfish is missing from this build (arm64 phones only)."); return; }
-            eng = new Engine(exe.getPath(), 2, 64);
+            if (!exe.exists()) { Live.engineMissing = true; status("Stockfish is missing from this build (arm64 phones only)."); return; }
+            int curThreads = Prefs.threads(this), curHash = Prefs.hash(this);
+            eng = new Engine(exe.getPath(), curThreads, curHash);
             GameTracker tracker = new GameTracker(eng, book);
-            BoardReader.Scan last = null; int[] prevSig = null; boolean[] touch = new boolean[64]; boolean shown = false; long lastFull = 0;
+            BoardReader.Scan last = null; int[] prevSig = null; boolean[] touch = new boolean[64]; boolean shown = false; long lastFull = 0; boolean wasPaused = false; long lastMove = 0;
             while (running) {
-                Thread.sleep(300);
+                Thread.sleep(Math.max(100, 1000 / Math.max(1, Prefs.fps(this))));
+                Rater.DEPTH = Prefs.depth(this);
+                if (Prefs.threads(this) != curThreads) { curThreads = Prefs.threads(this); eng.option("Threads", curThreads); }
+                if (Prefs.hash(this) != curHash) { curHash = Prefs.hash(this); eng.option("Hash", curHash); }
+                main.post(this::applyPrefs);
+                if (Live.paused) {
+                    if (!wasPaused) { wasPaused = true; main.post(() -> overlay.setVisibility(View.INVISIBLE)); status("Analysis paused"); }
+                    grab(); continue;
+                }
+                if (wasPaused) { wasPaused = false; last = null; shown = false; overlay.setState(null); main.post(() -> overlay.setVisibility(View.VISIBLE)); status("Scanning for a chess board..."); }
                 int[] px = grab(); if (px == null) continue;
                 long now = SystemClock.elapsedRealtime(); boolean changed;
                 if (last == null) changed = now - lastFull > 1200;
                 else {
                     int[] sig = signature(px, W, last.board); changed = false;
-                    for (int i = 0; i < 64 && !changed; i++) if (!touch[i] && Math.abs(sig[i] - prevSig[i]) > 8) changed = true;
+                    boolean[] pnl = panelSquares(last.board);
+                    for (int i = 0; i < 64 && !changed; i++) if (!touch[i] && !pnl[i] && Math.abs(sig[i] - prevSig[i]) > 8) changed = true;
                 }
                 if (!changed) continue;
-                if (shown) {   // the overlay is part of the capture, so hide it for one clean frame
-                    main.post(() -> overlay.setVisibility(View.INVISIBLE)); Thread.sleep(170);
+                boolean hidePanel = last != null && any(panelSquares(last.board));
+                if (shown || hidePanel) {   // the overlay is part of the capture, so hide it for one clean frame
+                    main.post(() -> { overlay.setVisibility(View.INVISIBLE); if (hidePanel && panel != null) panel.setVisibility(View.INVISIBLE); }); Thread.sleep(170);
                     int[] clean = grab(); if (clean != null) px = clean;
                 }
                 lastFull = SystemClock.elapsedRealtime();
                 BoardReader.Scan s = BoardReader.scan(px, W, H, tpl);
-                if (s == null) { last = null; shown = false; overlay.setState(null); main.post(() -> overlay.setVisibility(View.VISIBLE)); status("Looking for a chess board..."); continue; }
+                if (s == null) { last = null; shown = false; overlay.setState(null); main.post(this::showAll); status("Looking for a chess board..."); continue; }
                 last = s; prevSig = signature(px, W, s.board); touch = new boolean[64];
                 status("Board found - rating moves...");
                 GameTracker.Result r = tracker.onScan(s);
@@ -143,9 +197,10 @@ public class ScanService extends Service {
                     st.playedBest = r.moveUci.equals(r.rating.best);
                     st.badge = BadgeArt.make(r.rating.label, 160);
                     touch = touched(st); overlay.setState(st); shown = true;
-                    status(r.rating.label + " (" + r.moveUci + ")");
+                    record(r, s.whiteAtBottom, lastMove); lastMove = System.currentTimeMillis();
+                    status(r.rating.label + " (" + r.san + ")");
                 } else { overlay.setState(null); shown = false; }
-                main.post(() -> overlay.setVisibility(View.VISIBLE));
+                main.post(this::showAll);
             }
         } catch (InterruptedException ignored) {
         } catch (Throwable t) {
@@ -153,10 +208,26 @@ public class ScanService extends Service {
         } finally { if (eng != null) eng.close(); }
     }
 
+    private void showAll() { overlay.setVisibility(View.VISIBLE); if (panel != null) panel.setVisibility(View.VISIBLE); }
+
+    /** Adds a rated move to the current game (a new game starts after a 10 minute gap or when a game gets very long) and saves it. */
+    private void record(GameTracker.Result r, boolean whiteAtBottom, long lastMoveTime) {
+        long now = System.currentTimeMillis(); Game g = game;
+        if (g == null || (lastMoveTime > 0 && now - lastMoveTime > 10 * 60 * 1000L) || g.moves.size() >= GameStore.MAX_MOVES) {
+            g = new Game(); g.id = now; g.started = now; g.userWhite = whiteAtBottom; game = g;
+        }
+        Game.Move m = new Game.Move(); m.white = r.white; m.san = r.san; m.bestSan = r.bestSan; m.label = r.rating.label; m.best = r.rating.best; m.fen = r.fenAfter;
+        m.evalCp = r.evalCp; m.playedTo = r.playedTo; m.bestFrom = r.bestFrom; m.bestTo = r.bestTo; m.loss = r.rating.loss;
+        synchronized (g) { g.moves.add(m); } g.updated = now;
+        GameStore.save(this, g); Live.current = g;
+        main.post(() -> { if (panel != null) panel.refresh(); });
+    }
+
     @Override public void onDestroy() {
-        running = false;
+        running = false; Live.running = false; Live.paused = false; Live.status = "Idle";
         if (worker != null) worker.interrupt();
         try { if (overlay != null) wm.removeView(overlay); } catch (Exception ignored) {}
+        try { if (panel != null) wm.removeView(panel); } catch (Exception ignored) {}
         if (vd != null) vd.release();
         if (reader != null) reader.close();
         if (projection != null) projection.stop();

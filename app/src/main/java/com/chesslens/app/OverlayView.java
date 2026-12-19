@@ -11,12 +11,14 @@ public class OverlayView extends View {
         public BoardReader.Board board; public boolean whiteAtBottom;
         public int bestFrom, bestTo, playedTo; public boolean playedBest; public Bitmap badge;
     }
-    private volatile State state;
+    private volatile State state; private volatile boolean showArrow = true, showBadge = true;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), shaft = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.FILTER_BITMAP_FLAG);
 
     public OverlayView(Context c) {
         super(c); shaft.setStyle(Paint.Style.STROKE); shaft.setStrokeCap(Paint.Cap.BUTT);
     }
+
+    public void setOptions(boolean arrow, boolean badge) { if (arrow != showArrow || badge != showBadge) { showArrow = arrow; showBadge = badge; postInvalidate(); } }
 
     public void setState(State s) { state = s; postInvalidate(); }
 
@@ -30,6 +32,14 @@ public class OverlayView extends View {
         State s = state; if (s == null || s.board == null) return;
         int[] loc = new int[2]; getLocationOnScreen(loc); c.translate(-loc[0], -loc[1]);   // frame coordinates = screen coordinates
         float q = (float) s.board.sq();
+        if (showArrow) drawArrow(c, s, q);
+        if (showBadge && s.badge != null) {
+            float[] t = center(s, s.playedTo); float bs = 0.56f * q;
+            c.drawBitmap(s.badge, null, new RectF(t[0] + 0.5f * q - bs * 0.85f, t[1] - 0.5f * q - bs * 0.15f, t[0] + 0.5f * q + bs * 0.15f, t[1] - 0.5f * q + bs * 0.85f), bmp);
+        }
+    }
+
+    private void drawArrow(Canvas c, State s, float q) {
         int col = s.playedBest ? Color.argb(215, 80, 170, 40) : Color.argb(215, 255, 150, 0);
         float[] a = center(s, s.bestFrom), b = center(s, s.bestTo);
         double ang = Math.atan2(b[1] - a[1], b[0] - a[0]); float ca = (float) Math.cos(ang), sa = (float) Math.sin(ang);
@@ -41,9 +51,5 @@ public class OverlayView extends View {
         head.lineTo(ex + hw * (float) Math.cos(ang + Math.PI / 2), ey + hw * (float) Math.sin(ang + Math.PI / 2));
         head.lineTo(ex + hw * (float) Math.cos(ang - Math.PI / 2), ey + hw * (float) Math.sin(ang - Math.PI / 2));
         head.close(); fill.setColor(col); c.drawPath(head, fill);
-        if (s.badge != null) {
-            float[] t = center(s, s.playedTo); float bs = 0.56f * q;
-            c.drawBitmap(s.badge, null, new RectF(t[0] + 0.5f * q - bs * 0.85f, t[1] - 0.5f * q - bs * 0.15f, t[0] + 0.5f * q + bs * 0.15f, t[1] - 0.5f * q + bs * 0.85f), bmp);
-        }
     }
 }

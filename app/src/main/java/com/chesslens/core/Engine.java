@@ -24,6 +24,8 @@ public final class Engine implements Closeable {
         send("isready"); readUntil("readyok", null);
     }
 
+    public synchronized void option(String name, int value) throws IOException { send("setoption name " + name + " value " + value); send("isready"); readUntil("readyok", null); }
+
     private void send(String s) throws IOException { out.write(s); out.write('\n'); out.flush(); }
 
     private void readUntil(String prefix, List<String> sink) throws IOException {
