@@ -22,5 +22,6 @@
 
 ## Validation and remaining device checks
 - `tools/CoreTests.java` passes after these changes.
-- The GitHub Actions build for this continuation is pending; verify the Android source against the CI build and download its `ChessLens-apk` artifact.
+- GitHub Actions run 10 succeeded on `c98b858`; it compiled the Android sources, passed core tests, verified the APK package/zip and uploaded the `ChessLens-apk` artifact.
+- The verified artifact is available at `app/build/export/ChessLens.apk` (and `ChessLens_v0.2.apk`).
 - Device-only checks remain necessary for overlay drag/rotation, capture recovery, board detection and Stockfish gameplay on a phone.
