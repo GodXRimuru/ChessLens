@@ -43,7 +43,7 @@ final class HomeScreen extends Screen {
 
         c.addView(Ui.label(a, "Quick stats"));
         LinearLayout stats = Ui.hbox(a); stats.setBaselineAligned(false);
-        stGames = stat(stats, "GAMES", 0); stMoves = stat(stats, "MOVES RATED", 6); stAcc = stat(stats, "AVG ACCURACY", 6); c.addView(stats);
+        stGames = stat(stats, "GAMES", 0); stMoves = stat(stats, "TOTAL MOVES", 6); stAcc = stat(stats, "AVG ACCURACY", 6); c.addView(stats);
 
         LinearLayout rh = Ui.hbox(a); rh.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 8)); TextView rt = Ui.text(a, "RECENT GAMES", 11.5f, Ui.TEXT2, true); rt.setLetterSpacing(0.08f); rt.setPadding(Ui.dp(a, 4), 0, 0, 0);
         TextView all = Ui.text(a, "VIEW ALL", 11.5f, Ui.ACCENT, true); all.setOnClickListener(v -> a.selectTab(MainActivity.LIBRARY)); rh.addView(rt, Ui.weight(1)); rh.addView(all); c.addView(rh);
@@ -67,7 +67,8 @@ final class HomeScreen extends Screen {
         for (int i = 0; i < Math.min(3, games.size()); i++) {
             Game g = games.get(i); LinearLayout row = Ui.card(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout t = Ui.vbox(a); t.addView(Ui.text(a, g.title(), 14, Ui.TEXT, true));
-            TextView s = Ui.text(a, g.moves.size() + " moves rated \u00B7 you: " + (g.userWhite ? "White" : "Black"), 12, Ui.TEXT2, false); s.setPadding(0, Ui.dp(a, 4), 0, 0); t.addView(s);
+            String moveLabel = g.mode.equals("Analysis") ? "moves rated" : "moves played";
+            TextView s = Ui.text(a, g.moves.size() + " " + moveLabel + " \u00B7 " + g.mode, 12, Ui.TEXT2, false); s.setPadding(0, Ui.dp(a, 4), 0, 0); t.addView(s);
             row.addView(t, Ui.weight(1)); int ac = g.accuracy(); if (ac >= 0) row.addView(Ui.chip(a, ac + "% Accuracy", 0x2200D99A, Ui.ACCENT));
             row.setOnClickListener(v -> a.openGame(g)); recent.addView(row, Ui.margins(Ui.lp(-1, -2), a, 0, 0, 0, 8));
         }

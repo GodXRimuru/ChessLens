@@ -23,6 +23,7 @@ import com.chesslens.core.*;
 
 import java.io.File;
 import java.nio.ByteBuffer;
+import java.util.List;
 
 /** Foreground service: captures the screen, reads the board, rates moves with Stockfish and drives the overlay. */
 public class ScanService extends Service {
