@@ -88,14 +88,14 @@ final class BoardView extends View {
             p.setStyle(Paint.Style.FILL); Path h = new Path(); float hw = 0.26f * q;
             h.moveTo(bx - 0.04f * q * ca, by - 0.04f * q * sa); h.lineTo(ex - hw * sa, ey + hw * ca); h.lineTo(ex + hw * sa, ey - hw * ca); h.close(); c.drawPath(h, p);
         }
+    }
 
-        private static int[] colors(Context context) {
-            switch (Prefs.boardTheme(context)) {
-                case 1: return new int[]{0xFFF0D9B5, 0xFFB58863, 0xFFEBCB70, 0xFF9C754A};
-                case 2: return new int[]{0xFFDCE7F2, 0xFF63829A, 0xFFF3D36B, 0xFFB3943E};
-                case 3: return new int[]{0xFFD7E9D1, 0xFF477257, 0xFFE9D46A, 0xFF8F7A36};
-                default: return new int[]{0xFFD3D6DC, 0xFF4B505B, 0xFFE6D98A, 0xFFB8A95E};
-            }
+    private static int[] colors(Context context) {
+        switch (Prefs.boardTheme(context)) {
+            case 1: return new int[]{0xFFF0D9B5, 0xFFB58863, 0xFFEBCB70, 0xFF9C754A};
+            case 2: return new int[]{0xFFDCE7F2, 0xFF63829A, 0xFFF3D36B, 0xFFB3943E};
+            case 3: return new int[]{0xFFD7E9D1, 0xFF477257, 0xFFE9D46A, 0xFF8F7A36};
+            default: return new int[]{0xFFD3D6DC, 0xFF4B505B, 0xFFE6D98A, 0xFFB8A95E};
         }
     }
 }

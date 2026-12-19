@@ -29,8 +29,8 @@ final class LibraryScreen extends Screen {
     @Override View build() {
         LinearLayout root = Ui.vbox(a);
         LinearLayout actions = Ui.hbox(a);
-        TextView import = Ui.text(a, "IMPORT PGN", 10.5f, Ui.ACCENT, true); import.setPadding(Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10));
-        import.setOnClickListener(v -> a.choosePgnImport()); actions.addView(import);
+        TextView importButton = Ui.text(a, "IMPORT PGN", 10.5f, Ui.ACCENT, true); importButton.setPadding(Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10));
+        importButton.setOnClickListener(v -> a.choosePgnImport()); actions.addView(importButton);
         TextView clear = Ui.text(a, "CLEAR", 10.5f, Ui.RED, true); clear.setPadding(Ui.dp(a, 8), Ui.dp(a, 10), 0, Ui.dp(a, 10));
         clear.setOnClickListener(v -> confirmClear());
         actions.addView(clear);
