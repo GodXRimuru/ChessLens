@@ -36,6 +36,7 @@ public final class Openings {
         return o;
     }
     public int size() { return lines.size(); }
+    public List<Info> all() { return Collections.unmodifiableList(lines); }
 
     /** Opening for a position (FEN), or null if it isn't a known opening position. */
     public Info lookup(String fen) { return byPos.get(key(fen)); }

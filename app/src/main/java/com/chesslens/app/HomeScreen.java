@@ -35,7 +35,7 @@ final class HomeScreen extends Screen {
                 Ui.margins(Ui.lp(-1, -2), a, 0, 8, 0, 0));
 
         LinearLayout two = Ui.hbox(a); two.setPadding(0, Ui.dp(a, 12), 0, 0); two.setBaselineAligned(false);
-        LinearLayout cap = Ui.card(a); cap.setOnClickListener(v -> a.selectTab(MainActivity.CAPTURE)); cap.addView(new IconView(a, IconView.CAPTURE, Ui.ACCENT, 24));
+        LinearLayout cap = Ui.card(a); cap.setOnClickListener(v -> a.push(new CaptureScreen(a, false))); cap.addView(new IconView(a, IconView.CAPTURE, Ui.ACCENT, 24));
         TextView ct = Ui.text(a, "SCREEN CAPTURE", 12, Ui.TEXT, true); ct.setPadding(0, Ui.dp(a, 10), 0, 0); capSub = Ui.text(a, "", 11.5f, Ui.TEXT2, false); capSub.setPadding(0, Ui.dp(a, 4), 0, 0);
         capVal = Ui.text(a, "", 11.5f, Ui.ACCENT, true); capVal.setPadding(0, Ui.dp(a, 6), 0, 0); cap.addView(ct); cap.addView(capSub); cap.addView(capVal);
         LinearLayout sf = Ui.card(a); sf.setOnClickListener(v -> a.push(new EngineSettingsScreen(a))); sf.addView(new IconView(a, IconView.ANALYSIS, Ui.ACCENT, 24));

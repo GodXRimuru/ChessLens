@@ -6,7 +6,20 @@ import java.util.*;
 /** Chess.com-style move rating on top of Stockfish. Thresholds are expected-points lost (win chance, 0-100%). */
 public final class Rater {
     private Rater() {}
-    public static int DEPTH = 16;
+    public static int DEPTH = 12;
+    private static final Map<String, List<Engine.Line>> LINE_CACHE =
+            new LinkedHashMap<String, List<Engine.Line>>(64, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, List<Engine.Line>> eldest) { return size() > 64; }
+            };
+
+    private static synchronized List<Engine.Line> analyse(Engine engine, String fen, int depth, int multipv) throws IOException {
+        String key = fen + "|" + depth + "|" + multipv;
+        List<Engine.Line> cached = LINE_CACHE.get(key);
+        if (cached != null) return cached;
+        List<Engine.Line> result = engine.analyse(fen, depth, multipv);
+        if (!result.isEmpty()) LINE_CACHE.put(key, result);
+        return result;
+    }
 
     public static double wp(double cp) { return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1); }
 
@@ -27,22 +40,23 @@ public final class Rater {
         char mover = Fen.side(prevFen);
         Engine.Pos after = e.after(prevFen, move);
         if (book != null && book.contains(after.fen)) return new Rating("Book", move, 0, 0, 0, false);
-        List<Engine.Line> info = e.analyse(prevFen, DEPTH, 3);
+        List<Engine.Line> info = analyse(e, prevFen, DEPTH, 3);
         if (info.isEmpty() || info.get(0).pv.isEmpty()) return null;
         Engine.Line b0 = info.get(0);
         String best = b0.pv.get(0);
-        int cpBest = b0.score(), cpBefore = cpBest; boolean mateBefore = b0.mate != 0;
-        Integer cpSecond = info.size() > 1 ? info.get(1).score() : null;
+        int cpBest = mover == 'w' ? b0.score() : -b0.score();
+        int cpBefore = cpBest; boolean mateBefore = b0.mate != 0;
+        Integer cpSecond = info.size() > 1 ? (mover == 'w' ? info.get(1).score() : -info.get(1).score()) : null;
         Set<String> top3 = new HashSet<>(); for (Engine.Line l : info) if (!l.pv.isEmpty()) top3.add(l.pv.get(0));
         int cpPlayed; List<String> pvAfter;
         if (move.equals(best)) { cpPlayed = cpBest; pvAfter = b0.pv.subList(1, b0.pv.size()); }
         else {
-            List<Engine.Line> ia = e.analyse(after.fen, DEPTH, 1);
+            int playedDepth = Math.max(6, DEPTH - 2);
+            List<Engine.Line> ia = analyse(e, after.fen, playedDepth, 1);
             if (ia.isEmpty() || ia.get(0).pv.isEmpty()) { cpPlayed = after.inCheck ? 10000 : 0; pvAfter = new ArrayList<>(); }
             else { cpPlayed = -ia.get(0).score(); pvAfter = ia.get(0).pv; }
-            Engine.Pos ab = e.after(prevFen, best);
-            List<Engine.Line> ib = e.analyse(ab.fen, DEPTH, 1);
-            cpBest = (ib.isEmpty() || ib.get(0).pv.isEmpty()) ? (ab.inCheck ? 10000 : 0) : -ib.get(0).score();
+            // cpBest is already the engine's White/Black-perspective score at the
+            // previous position. Re-searching after the best move is redundant.
         }
         double loss = Math.max(0, wp(cpBest) - wp(cpPlayed));
         if (loss < 0.3 && !move.equals(best)) best = move;

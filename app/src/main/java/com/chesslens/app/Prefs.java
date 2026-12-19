@@ -23,7 +23,8 @@ final class Prefs {
     static final String THREADS = "threads", HASH = "hash", DEPTH = "depth", FPS = "fps",
             ARROW = "arrow", BADGE = "badge", OPACITY = "opacity", FLOATER = "floater", OV_STATE = "ov_state", EVALBAR = "evalbar",
             HAPTICS = "haptics", SOUND = "sound", WHITE_BOTTOM = "white_bottom", BOARD_THEME = "board_theme",
-            PIECE_SET = "piece_set", COORDS = "coords", LEGAL_HINTS = "legal_hints", LAST_MOVE = "last_move", CHECK_MARK = "check_mark";
+            PIECE_SET = "piece_set", COORDS = "coords", LEGAL_HINTS = "legal_hints", LAST_MOVE = "last_move", CHECK_MARK = "check_mark",
+            MULTIPV = "multipv", PLAYER_NAME = "player_name";
     static int threads(Context c) { return num(c, THREADS, 2); }
     static int hash(Context c) { return num(c, HASH, 64); }
     static int depth(Context c) { return num(c, DEPTH, 12); }
@@ -43,4 +44,6 @@ final class Prefs {
     static boolean legalHints(Context c) { return bool(c, LEGAL_HINTS, true); }
     static boolean lastMove(Context c) { return bool(c, LAST_MOVE, true); }
     static boolean checkMark(Context c) { return bool(c, CHECK_MARK, true); }
+    static int multipv(Context c) { return Math.max(1, Math.min(3, num(c, MULTIPV, 3))); }
+    static String playerName(Context c) { return sp(c).getString(PLAYER_NAME, "Player"); }
 }

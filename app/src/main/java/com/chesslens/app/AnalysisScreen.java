@@ -93,7 +93,9 @@ final class AnalysisScreen extends Screen {
             for (Game.Move move : g.moves) { losses.add(move.loss); movers.add(move.white); forced.add("Great".equals(move.label)); positions.add(move.fen); }
             ChessMetrics.Report metrics = ChessMetrics.fromMoveLosses(losses, movers, forced, positions);
             accuracySummary.setText("Accuracy  " + percent(metrics.overallAccuracy) + " overall  \u00B7  White " + percent(metrics.whiteAccuracy) +
-                    "  \u00B7  Black " + percent(metrics.blackAccuracy) + "  \u00B7  Opening " + percent(metrics.openingAccuracy) + "  \u00B7  Endgame " + percent(metrics.endgameAccuracy));
+                    "  \u00B7  Black " + percent(metrics.blackAccuracy) + "  \u00B7  Opening " + percent(metrics.openingAccuracy) + "  \u00B7  Endgame " + percent(metrics.endgameAccuracy) +
+                    "\n" + g.count("Blunder") + " blunders  \u00B7  " + g.count("Mistake") + " mistakes  \u00B7  " +
+                    g.count("Inaccuracy") + " inaccuracies  \u00B7  " + g.count("Miss") + " missed opportunities");
         } else {
             accuracySummary.setText(g.mode + " replay \u00B7 run analysis to populate accuracy and evaluation");
         }

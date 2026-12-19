@@ -28,19 +28,21 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Hosts the five tabs (Home, Capture, Analysis, Library, Settings) and pushed sub-screens; owns the capture start/stop flow. */
+/** Hosts the primary ChessLens sections and pushed sub-screens; owns the capture start/stop flow. */
 public class MainActivity extends Activity {
     private static final int REQ_CAPTURE = 100, REQ_NOTIF = 101, REQ_IMPORT_PGN = 102, REQ_EXPORT_PGN = 103;
-    static final int HOME = 0, CAPTURE = 1, ANALYSIS = 2, LIBRARY = 3, SETTINGS = 4;
-    private static final String[] NAMES = {"Home", "Capture", "Analysis", "Library", "Settings"};
-    private static final int[] ICONS = {IconView.HOME, IconView.CAPTURE, IconView.ANALYSIS, IconView.LIBRARY, IconView.SETTINGS};
+    static final int HOME = 0, ANALYSIS = 1, PLAY = 2, TRAINING = 3, OPENINGS = 4, HISTORY = 5, STATISTICS = 6, PROFILE = 7, SETTINGS = 8;
+    /** Compatibility names used by existing screens; Capture is a pushed sub-screen. */
+    static final int CAPTURE = HOME, LIBRARY = HISTORY;
+    private static final String[] NAMES = {"Home", "Analysis", "Play", "Train", "Openings", "History", "Stats", "Profile", "Settings"};
+    private static final int[] ICONS = {IconView.HOME, IconView.ANALYSIS, IconView.PLAY, IconView.CHECK, IconView.SEARCH, IconView.LIBRARY, IconView.EXPAND, IconView.SETTINGS, IconView.SETTINGS};
 
     private final Handler tick = new Handler(Looper.getMainLooper());
     private final ExecutorService pgnIo = Executors.newSingleThreadExecutor();
     private Game exportGame;
-    private FrameLayout content; private LinearLayout nav; private final Screen[] tabs = new Screen[5];
+    private FrameLayout content; private LinearLayout nav; private final Screen[] tabs = new Screen[9];
     private final List<Screen> stack = new ArrayList<>(); private int tab = -1;
-    private final IconView[] navIcons = new IconView[5]; private final TextView[] navText = new TextView[5]; private final View[] navBar = new View[5];
+    private final IconView[] navIcons = new IconView[9]; private final TextView[] navText = new TextView[9]; private final View[] navBar = new View[9];
     private final Runnable poll = new Runnable() { @Override public void run() { Screen s = top(); if (s != null) s.refresh(); tick.postDelayed(this, 500); } };
 
     @Override protected void onCreate(Bundle b) {
@@ -48,8 +50,12 @@ public class MainActivity extends Activity {
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout root = Ui.vbox(this); root.setBackgroundColor(Ui.BG);
         content = new FrameLayout(this); root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
-        nav = Ui.hbox(this); nav.setBackgroundColor(Ui.BG2); root.addView(nav, new LinearLayout.LayoutParams(-1, Ui.dp(this, 62)));
-        for (int i = 0; i < 5; i++) {
+        nav = Ui.hbox(this); nav.setBackgroundColor(Ui.BG2);
+        android.widget.HorizontalScrollView navScroll = new android.widget.HorizontalScrollView(this);
+        navScroll.setHorizontalScrollBarEnabled(false); navScroll.setFillViewport(true);
+        navScroll.addView(nav, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 72) * 9, Ui.dp(this, 62)));
+        root.addView(navScroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 62)));
+        for (int i = 0; i < 9; i++) {
             final int idx = i; FrameLayout cell = new FrameLayout(this); LinearLayout c = Ui.vbox(this); c.setGravity(Gravity.CENTER);
             navIcons[i] = new IconView(this, ICONS[i], Ui.TEXT2, 22); navText[i] = Ui.text(this, NAMES[i], 10.5f, Ui.TEXT2, false); navText[i].setPadding(0, Ui.dp(this, 4), 0, 0);
             c.addView(navIcons[i]); c.addView(navText[i]); cell.addView(c, new FrameLayout.LayoutParams(-1, -1));
@@ -68,14 +74,17 @@ public class MainActivity extends Activity {
     private Screen top() { return stack.isEmpty() ? (tab >= 0 ? tabs[tab] : null) : stack.get(stack.size() - 1); }
 
     private Screen make(int t) {
-        switch (t) { case HOME: return new HomeScreen(this); case CAPTURE: return new CaptureScreen(this); case ANALYSIS: return new AnalysisScreen(this);
-            case LIBRARY: return new LibraryScreen(this); default: return new SettingsScreen(this); }
+        switch (t) { case HOME: return new HomeScreen(this); case ANALYSIS: return new AnalysisScreen(this);
+            case PLAY: return new PlayScreen(this); case TRAINING: return new TrainingScreen(this);
+            case OPENINGS: return new OpeningsScreen(this); case HISTORY: return new LibraryScreen(this);
+            case STATISTICS: return new StatisticsScreen(this); case PROFILE: return new ProfileScreen(this);
+            default: return new SettingsScreen(this); }
     }
 
     void selectTab(int t) {
         Screen old = top(); if (old != null && old != tabs[t]) old.onHide();
         tab = t; if (tabs[t] == null) tabs[t] = make(t);
-        for (int i = 0; i < 5; i++) { boolean on = i == t; navIcons[i].set(ICONS[i], on ? Ui.ACCENT : Ui.TEXT2); navText[i].setTextColor(on ? Ui.ACCENT : Ui.TEXT2); navBar[i].setVisibility(on ? View.VISIBLE : View.INVISIBLE); }
+        for (int i = 0; i < 9; i++) { boolean on = i == t; navIcons[i].set(ICONS[i], on ? Ui.ACCENT : Ui.TEXT2); navText[i].setTextColor(on ? Ui.ACCENT : Ui.TEXT2); navBar[i].setVisibility(on ? View.VISIBLE : View.INVISIBLE); }
         show(tabs[t], true);
     }
     void push(Screen s) { Screen old = top(); if (old != null) old.onHide(); stack.add(s); show(s, false); }

@@ -67,6 +67,7 @@ final class PlayScreen extends Screen {
         LinearLayout buttons = Ui.hbox(a); buttons.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 8)); buttons.setBackgroundColor(Ui.BG2);
         buttons.addView(Ui.button(a, "Undo", false, v -> undo()), new LinearLayout.LayoutParams(0, -2, 1));
         buttons.addView(Ui.button(a, "Flip", false, v -> { flipped = !flipped; refreshBoard(); }), new LinearLayout.LayoutParams(0, -2, 1));
+        buttons.addView(Ui.button(a, "Restart", false, v -> restart()), new LinearLayout.LayoutParams(0, -2, 1));
         buttons.addView(Ui.button(a, "Resign", false, v -> resign()), new LinearLayout.LayoutParams(0, -2, 1));
         gameArea.addView(buttons);
         root.addView(gameArea, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -75,11 +76,12 @@ final class PlayScreen extends Screen {
     }
 
     @Override void onShow() {
+        destroyed = false;
         if (game != null && !ended && !busy && chess != null && chess.whiteToMove() != whiteSide) searchEngineMove();
     }
 
     @Override void onHide() {
-        shutdown();
+        if (engine != null) engine.stopSearch();
     }
 
     private void startGame() {
@@ -207,6 +209,23 @@ final class PlayScreen extends Screen {
             }
         }
         selected = -1; legal.clear();
+    }
+
+    private void restart() {
+        if (game == null || game.moves.isEmpty()) return;
+        new AlertDialog.Builder(a).setTitle("Restart this game?")
+                .setMessage("The current game position will be cleared.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Restart", (dialog, which) -> {
+                    positionVersion++;
+                    chess = new Chess();
+                    game.moves.clear(); game.result = "In progress"; game.pgnResult = "*"; game.updated = System.currentTimeMillis();
+                    selected = -1; legal.clear(); lastFrom = lastTo = -1; ended = false; busy = false;
+                    updateOpening(); updateBoard(); GameStore.save(a, game);
+                    status.setText("Your move");
+                    if (chess.whiteToMove() != whiteSide) searchEngineMove();
+                    else updateBoard();
+                }).show();
     }
 
     private void resign() {
