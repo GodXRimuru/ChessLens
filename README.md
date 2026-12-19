@@ -37,10 +37,11 @@ Use it to review games and for analysis videos. Do not use it during live rated 
 Dark design system (palette in `Ui.java`, `res/values/colors.xml`), built in code with no extra dependencies.
 - **Splash** - logo, glow, loading bar, checks the Stockfish binary, then opens the app.
 - **Home** - start/stop analysis, screen-capture and Stockfish status, quick stats and recent games from stored data.
+- **Play** - choose White/Black and one of three Stockfish strengths; play with legal-move highlights, check/last-move marks, flip, undo, resign and automatic game-end results.
 - **Capture** - recording state, start/stop, permission status (overlay, notifications; tap to fix), capture rate (1/3/5 FPS), supported boards, privacy.
-- **Analysis** - board with best-move arrow, evaluation bar, best move + rating, move list, first/previous/next/last and flip. Follows the live game, or shows a game opened from Library.
-- **Library** - stored games (newest first, max 50) with mini board, accuracy, search (date, move or rating) and filters; tap to review, long-press to delete.
-- **Settings** - evaluation bar, arrow, badges, engine, overlay, capture, notification settings, version, reset. Changes save immediately (no Save button).
+- **Analysis** - board with best-move arrow, evaluation bar, opening identification, best move + rating, move list, first/previous/next/last and flip. Follows the live game, or replays a saved game from Library.
+- **Library** - stored games (newest first, max 50) with result, opening, mode, mini board, accuracy, search (date, move or rating) and filters; tap Replay, long-press to delete one, or clear all with confirmation.
+- **Settings** - evaluation bar, arrow, badges, haptics, sound, board orientation, engine, overlay, capture, notification settings, version, reset. Changes save immediately (no Save button).
 - **Engine / Overlay / Capture settings** - threads, hash, depth; panel size, opacity, arrow/badges; capture rate.
 - **Floating evaluator** (`FloatPanel.java`) - collapsed bubble, expanded card, minimal pill; drag to move; pause/resume, hide/show arrows, open app, minimal view, close. Position and size are remembered.
 
@@ -53,9 +54,9 @@ Games are stored in `files/games.json`. A new game starts when the service start
 - Chess glyphs on the board (Analysis/Library) use the system font. If a device shows boxes, a piece-image set is needed.
 
 ## Known limits (not in the reference designs' scope of what the engine can do)
-- Game results (win/loss/draw), opponent names, ratings and openings are not detected by the board reader, so Library shows rated moves, accuracy and move quality instead.
+- The screen scanner does not infer a game's final result or opponent details; play-mode games do record checkmate, resignation and draw results.
 - Not implemented because there is no backing feature: account profile, language, themes other than dark, cloud evaluation, Syzygy, contempt, multi-PV setting, capture resolution, screenshot saving, update check, step back/forward of the real game from the overlay.
-- Threads, hash, depth, FPS, opacity, arrows and badges apply while running. "Floating evaluator" on/off applies at the next start.
+- Threads, hash, depth, FPS, opacity, arrows and badges apply while running. "Floating evaluator" on/off applies at the next start. Scans with weak piece-template confidence are ignored, and known-board scans avoid repeating the full-screen board search.
 - Starting size of the panel is remembered from the last use or the Overlay settings.
 
 ## Core logic tests (original)

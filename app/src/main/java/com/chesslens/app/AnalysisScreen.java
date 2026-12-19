@@ -7,8 +7,9 @@ import android.widget.*;
 
 final class AnalysisScreen extends Screen {
     private Game viewGame, shown; private int idx = -1, listCount = -1; private boolean follow = true, flipped;
-    private View empty, body, controls; private BoardView board; private EvalBar bar; private TextView topEval, bestSan, bestEval, bestSub, evalSub; private LinearLayout chipHolder, list;
+    private View empty, body, controls; private BoardView board; private EvalBar bar; private TextView topEval, bestSan, bestEval, bestSub, evalSub, openingText; private LinearLayout chipHolder, list;
     private TextView[] rowViews = new TextView[0]; private LinearLayout[] rows = new LinearLayout[0];
+    private Game openingGame; private int openingMoveCount = -1;
 
     AnalysisScreen(MainActivity a) { super(a); }
 
@@ -32,6 +33,8 @@ final class AnalysisScreen extends Screen {
         LinearLayout c = Ui.vbox(a);
         LinearLayout br = Ui.hbox(a); bar = new EvalBar(a); board = new BoardView(a);
         br.addView(bar, Ui.margins(Ui.lp(Ui.dp(a, 12), -1), a, 0, 0, 8, 0)); br.addView(board, Ui.lp(0, -2)); ((LinearLayout.LayoutParams) board.getLayoutParams()).weight = 1; c.addView(br);
+        LinearLayout opening = Ui.card(a); openingText = Ui.text(a, "Opening \u00B7 identifying...", 14, Ui.TEXT, true); opening.addView(openingText);
+        c.addView(opening, Ui.margins(Ui.lp(-1, -2), a, 0, 12, 0, 0));
         LinearLayout best = Ui.card(a); LinearLayout bt = Ui.hbox(a); TextView cap = Ui.text(a, "BEST MOVE", 11, Ui.TEXT2, true); cap.setLetterSpacing(0.08f); bt.addView(cap, Ui.weight(1)); chipHolder = Ui.hbox(a); bt.addView(chipHolder); best.addView(bt);
         LinearLayout bl = Ui.hbox(a); bl.setPadding(0, Ui.dp(a, 8), 0, 0); bestSan = Ui.text(a, "", 22, Ui.TEXT, true); bestEval = Ui.text(a, "", 18, Ui.ACCENT, true); bestEval.setPadding(Ui.dp(a, 10), 0, 0, 0); bl.addView(bestSan); bl.addView(bestEval); best.addView(bl);
         bestSub = Ui.text(a, "", 12.5f, Ui.TEXT2, false); bestSub.setPadding(0, Ui.dp(a, 8), 0, 0); best.addView(bestSub); evalSub = Ui.text(a, "", 12, Ui.TEXT2, false); evalSub.setPadding(0, Ui.dp(a, 4), 0, 0); best.addView(evalSub);
@@ -60,8 +63,21 @@ final class AnalysisScreen extends Screen {
         Game g = viewGame != null ? viewGame : Live.current;
         boolean has = g != null && !g.moves.isEmpty(); empty.setVisibility(has ? View.GONE : View.VISIBLE); body.setVisibility(has ? View.VISIBLE : View.GONE); controls.setVisibility(has ? View.VISIBLE : View.GONE); topEval.setVisibility(has ? View.VISIBLE : View.GONE);
         if (!has) return;
-        if (g != shown) { shown = g; idx = g.moves.size() - 1; follow = true; listCount = -1; flipped = !g.userWhite; }
+        if (g != shown) { shown = g; idx = g.moves.size() - 1; follow = true; listCount = -1; flipped = !Prefs.whiteBottom(a); openingGame = null; openingMoveCount = -1; }
         int n; synchronized (g) { n = g.moves.size(); } if (follow) idx = n - 1; idx = Math.max(0, Math.min(idx, n - 1));
+        if (openingGame != g || openingMoveCount != n) {
+            openingGame = g; openingMoveCount = n;
+            final int requestedMoves = n;
+            openingText.setText(g.opening.isEmpty() ? "Opening \u00B7 identifying..." : "Opening \u00B7 " + g.opening);
+            OpeningLookup.identify(a, g, new android.os.Handler(android.os.Looper.getMainLooper()), (info, error) -> {
+                if (shown != g || openingMoveCount != requestedMoves) return;
+                if (error != null) openingText.setText("Opening \u00B7 unavailable");
+                else {
+                    g.opening = info == null ? "Unclassified" : info.toString();
+                    openingText.setText("Opening \u00B7 " + g.opening);
+                }
+            });
+        }
         Game.Move m = g.moves.get(idx);
         board.set(m.fen, flipped, m.bestFrom, m.bestTo, m.playedTo); bar.set(m.evalCp, flipped); bar.setVisibility(Prefs.evalBar(a) ? View.VISIBLE : View.GONE);
         topEval.setText("Stockfish " + Game.evalText(m.evalCp));

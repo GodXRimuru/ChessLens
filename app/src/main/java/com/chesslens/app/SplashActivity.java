@@ -28,10 +28,12 @@ public class SplashActivity extends Activity {
         View g = new View(this); g.setBackground(glow); root.addView(g, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout col = Ui.vbox(this); col.setGravity(Gravity.CENTER_HORIZONTAL);
-        ImageView logo = new ImageView(this); logo.setImageResource(R.drawable.logo_mark);
-        col.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 168), Ui.dp(this, 168)));
-        TextView name = Ui.text(this, "CHESSLENS", 30, Ui.TEXT, true); name.setLetterSpacing(0.14f); name.setPadding(0, Ui.dp(this, 26), 0, 0);
-        TextView tag = Ui.text(this, "ADVANCED CHESS ENGINE & ANALYSIS", 11.5f, Ui.GOLD, false); tag.setLetterSpacing(0.12f); tag.setPadding(0, Ui.dp(this, 10), 0, 0);
+        FrameLayout mark = new FrameLayout(this); mark.setBackground(Ui.rounded(this, 0x331C302A, 36, 0x6600D99A));
+        ImageView logo = new ImageView(this); logo.setImageResource(R.drawable.logo_mark); int inset = Ui.dp(this, 22); logo.setPadding(inset, inset, inset, inset);
+        mark.addView(logo, new FrameLayout.LayoutParams(-1, -1));
+        col.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 156), Ui.dp(this, 156)));
+        TextView name = Ui.text(this, "CHESSLENS", 30, Ui.TEXT, true); name.setLetterSpacing(0.14f); name.setPadding(0, Ui.dp(this, 24), 0, 0);
+        TextView tag = Ui.text(this, "PLAY  \u00B7  REVIEW  \u00B7  IMPROVE", 11.5f, Ui.GOLD, true); tag.setLetterSpacing(0.12f); tag.setPadding(0, Ui.dp(this, 10), 0, 0);
         col.addView(name); col.addView(tag);
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER); cp.bottomMargin = Ui.dp(this, 70); root.addView(col, cp);
 

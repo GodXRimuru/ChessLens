@@ -19,7 +19,10 @@ final class LibraryScreen extends Screen {
     LibraryScreen(MainActivity a) { super(a); }
 
     @Override View build() {
-        LinearLayout root = Ui.vbox(a); root.addView(Ui.topBar(a, "Game History", null, null));
+        LinearLayout root = Ui.vbox(a);
+        TextView clear = Ui.text(a, "CLEAR", 11.5f, Ui.RED, true); clear.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), 0, Ui.dp(a, 8));
+        clear.setOnClickListener(v -> confirmClear());
+        root.addView(Ui.topBar(a, "Game History", null, clear));
         LinearLayout head = Ui.vbox(a); head.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 8));
         LinearLayout sb = Ui.hbox(a); sb.setBackground(Ui.rounded(a, Ui.CARD, 12, Ui.BORDER)); sb.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 6), 0);
         sb.addView(new IconView(a, IconView.SEARCH, Ui.TEXT2, 20));
@@ -68,8 +71,10 @@ final class LibraryScreen extends Screen {
     private View item(Game g) {
         LinearLayout c = Ui.card(a); c.setOrientation(LinearLayout.HORIZONTAL); c.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout t = Ui.vbox(a); int ac = g.accuracy();
-        LinearLayout top = Ui.hbox(a); top.addView(Ui.text(a, g.title(), 15, Ui.TEXT, true), Ui.weight(1)); t.addView(top);
-        TextView s1 = Ui.text(a, "You played " + (g.userWhite ? "White" : "Black") + " \u00B7 " + g.fullMoves() + " moves", 12.5f, Ui.TEXT2, false); s1.setPadding(0, Ui.dp(a, 6), 0, 0); t.addView(s1);
+        LinearLayout top = Ui.hbox(a); top.addView(Ui.text(a, g.title(), 15, Ui.TEXT, true), Ui.weight(1));
+        TextView replay = Ui.text(a, "REPLAY", 10.5f, Ui.ACCENT, true); top.addView(replay); t.addView(top);
+        TextView s1 = Ui.text(a, g.mode + " \u00B7 " + g.result + " \u00B7 " + g.fullMoves() + " moves", 12, Ui.TEXT2, false); s1.setPadding(0, Ui.dp(a, 6), 0, 0); t.addView(s1);
+        if (!g.opening.isEmpty()) { TextView op = Ui.text(a, g.opening, 11.5f, Ui.GOLD, false); op.setPadding(0, Ui.dp(a, 4), 0, 0); t.addView(op); }
         LinearLayout chips = Ui.hbox(a); chips.setPadding(0, Ui.dp(a, 8), 0, 0);
         if (ac >= 0) chips.addView(Ui.chip(a, ac + "% accuracy", 0x2200D99A, Ui.ACCENT));
         int good = g.count("Brilliant") + g.count("Great"), bad = g.count("Blunder") + g.count("Mistake") + g.count("Miss");
@@ -78,10 +83,18 @@ final class LibraryScreen extends Screen {
         t.addView(chips);
         c.addView(t, Ui.weight(1));
         BoardView mini = new BoardView(a); mini.setCoords(false); mini.setClickable(false); Game.Move last = g.moves.isEmpty() ? null : g.moves.get(g.moves.size() - 1);
-        mini.set(last == null ? null : last.fen, !g.userWhite, -1, -1, -1); c.addView(mini, Ui.margins(Ui.lp(Ui.dp(a, 84), Ui.dp(a, 84)), a, 10, 0, 0, 0));
+        mini.set(last == null ? null : last.fen, !Prefs.whiteBottom(a), -1, -1, -1); c.addView(mini, Ui.margins(Ui.lp(Ui.dp(a, 84), Ui.dp(a, 84)), a, 10, 0, 0, 0));
         c.setOnClickListener(v -> a.openGame(g));
         c.setOnLongClickListener(v -> { new AlertDialog.Builder(a).setTitle("Delete this game?").setMessage(g.title()).setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", (d, w) -> GameStore.delete(a, g, () -> { if (all != null) all.remove(g); render(); }, main)).show(); return true; });
         return c;
+    }
+
+    private void confirmClear() {
+        new AlertDialog.Builder(a).setTitle("Clear all games?")
+                .setMessage("This permanently deletes every saved game from this device.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear all", (dialog, which) -> GameStore.clear(a, () -> { if (all != null) all.clear(); render(); }, main))
+                .show();
     }
 }

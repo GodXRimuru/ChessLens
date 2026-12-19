@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (i.hasExtra("tab")) { stack.clear(); selectTab(i.getIntExtra("tab", HOME)); } }
     @Override protected void onResume() { super.onResume(); tick.post(poll); Screen s = top(); if (s != null) { s.onShow(); s.refresh(); } }
     @Override protected void onPause() { tick.removeCallbacks(poll); super.onPause(); }
-    @Override protected void onDestroy() { tick.removeCallbacksAndMessages(null); super.onDestroy(); }
+    @Override protected void onDestroy() { tick.removeCallbacksAndMessages(null); Screen s = top(); if (s != null) s.onHide(); super.onDestroy(); }
 
     private Screen top() { return stack.isEmpty() ? (tab >= 0 ? tabs[tab] : null) : stack.get(stack.size() - 1); }
 
@@ -65,12 +65,13 @@ public class MainActivity extends Activity {
     }
 
     void selectTab(int t) {
+        Screen old = top(); if (old != null && old != tabs[t]) old.onHide();
         tab = t; if (tabs[t] == null) tabs[t] = make(t);
         for (int i = 0; i < 5; i++) { boolean on = i == t; navIcons[i].set(ICONS[i], on ? Ui.ACCENT : Ui.TEXT2); navText[i].setTextColor(on ? Ui.ACCENT : Ui.TEXT2); navBar[i].setVisibility(on ? View.VISIBLE : View.INVISIBLE); }
         show(tabs[t], true);
     }
-    void push(Screen s) { stack.add(s); show(s, false); }
-    void pop() { if (!stack.isEmpty()) stack.remove(stack.size() - 1); show(top(), stack.isEmpty()); }
+    void push(Screen s) { Screen old = top(); if (old != null) old.onHide(); stack.add(s); show(s, false); }
+    void pop() { if (!stack.isEmpty()) { top().onHide(); stack.remove(stack.size() - 1); } show(top(), stack.isEmpty()); }
     private void show(Screen s, boolean showNav) {
         content.removeAllViews(); content.addView(s.view(), new FrameLayout.LayoutParams(-1, -1)); nav.setVisibility(showNav ? View.VISIBLE : View.GONE); s.onShow(); s.refresh();
     }
