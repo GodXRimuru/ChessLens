@@ -44,10 +44,28 @@ final class GameStore {
         IO.execute(() -> {
             ensure(app);
             synchronized (GameStore.class) {
-                if (!games.contains(g)) games.add(0, g);
+                for (int i = games.size() - 1; i >= 0; i--) if (games.get(i).id == g.id) games.remove(i);
+                games.add(0, g);
                 while (games.size() > MAX_GAMES) games.remove(games.size() - 1);
             }
             flush(app);
+        });
+    }
+
+    static void saveAll(Context c, List<Game> imported, Runnable after, android.os.Handler main) {
+        Context app = c.getApplicationContext();
+        IO.execute(() -> {
+            ensure(app);
+            synchronized (GameStore.class) {
+                for (int n = imported.size() - 1; n >= 0; n--) {
+                    Game g = imported.get(n);
+                    for (int i = games.size() - 1; i >= 0; i--) if (games.get(i).id == g.id) games.remove(i);
+                    games.add(0, g);
+                }
+                while (games.size() > MAX_GAMES) games.remove(games.size() - 1);
+            }
+            flush(app);
+            main.post(after);
         });
     }
 

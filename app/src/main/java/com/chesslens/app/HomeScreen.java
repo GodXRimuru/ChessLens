@@ -31,6 +31,8 @@ final class HomeScreen extends Screen {
         c.addView(startBox, Ui.lp(-1, -2));
         c.addView(Ui.button(a, "Play vs Stockfish", false, v -> a.push(new PlayScreen(a))),
                 Ui.margins(Ui.lp(-1, -2), a, 0, 10, 0, 0));
+        c.addView(Ui.button(a, "Daily chess puzzle", false, v -> a.push(new TrainingScreen(a))),
+                Ui.margins(Ui.lp(-1, -2), a, 0, 8, 0, 0));
 
         LinearLayout two = Ui.hbox(a); two.setPadding(0, Ui.dp(a, 12), 0, 0); two.setBaselineAligned(false);
         LinearLayout cap = Ui.card(a); cap.setOnClickListener(v -> a.selectTab(MainActivity.CAPTURE)); cap.addView(new IconView(a, IconView.CAPTURE, Ui.ACCENT, 24));

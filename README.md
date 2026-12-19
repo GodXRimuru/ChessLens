@@ -41,12 +41,15 @@ Dark design system (palette in `Ui.java`, `res/values/colors.xml`), built in cod
 - **Capture** - recording state, start/stop, permission status (overlay, notifications; tap to fix), capture rate (1/3/5 FPS), supported boards, privacy.
 - **Analysis** - board with best-move arrow, evaluation bar, opening identification, best move + rating, move list, first/previous/next/last and flip. Follows the live game, or replays a saved game from Library.
 - **Library** - stored games (newest first, max 50) with result, opening, mode, mini board, accuracy, search (date, move or rating) and filters; tap Replay, long-press to delete one, or clear all with confirmation.
+- **PGN** - import multiple validated games from a selected file and export an individual game from history.
+- **Training** - offline legal-move practice from a small bundled set of checked mate-in-one puzzles, with hints, next/previous, replayable positions, daily completion count and streak.
+- **Analysis** - evaluation graph and side/phase accuracy are available for engine-rated games; imported PGN replays do not claim engine evaluations.
 - **Settings** - evaluation bar, arrow, badges, haptics, sound, board orientation, engine, overlay, capture, notification settings, version, reset. Changes save immediately (no Save button).
 - **Engine / Overlay / Capture settings** - threads, hash, depth; panel size, opacity, arrow/badges; capture rate.
 - **Floating evaluator** (`FloatPanel.java`) - collapsed bubble, expanded card, minimal pill; drag to move; pause/resume, hide/show arrows, open app, minimal view, close. Position and size are remembered.
 
 Games are stored in `files/games.json`. A new game starts when the service starts, after a 10 minute pause, or after 250 moves.
-"Accuracy" is for the side at the bottom of the screen, from the win-chance lost per move (Lichess-style formula).
+"Accuracy" is an evaluation-based expected-score loss estimate; it is not Chess.com's proprietary formula.
 
 ## What is tested and what is not
 - Compiles with `javac` against `android.jar` (API 33) with a stub `R`: all Java sources. San notation and the accuracy formula were run on the desktop.
@@ -74,3 +77,9 @@ Games are stored in `files/games.json`. A new game starts when the service start
 
 
 ## v0.2 changes (see CHANGELOG-v0.2.md)
+
+## v0.3 work in progress
+- Added PGN parsing/export, evaluation-based accuracy metrics, an evaluation graph, persistent board display preferences, and the initial offline mate-in-one training set.
+- The training set is deliberately small and labelled only as easy mate-in-one practice. It does not yet provide the requested full tactical curriculum, puzzle difficulty range, or generated puzzles.
+- This is a partial v0.3 implementation, not the complete feature set. Training progress UI, repertoire management, full game review, advanced engine/MultiPV controls, statistics/profile, and broader navigation remain unimplemented.
+- Automated core tests cover PGN round trips and validation, metrics bounds/side/phase behavior, and the included puzzle solutions. Android build and device validation are pending for this work.

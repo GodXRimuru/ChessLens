@@ -19,17 +19,25 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Hosts the five tabs (Home, Capture, Analysis, Library, Settings) and pushed sub-screens; owns the capture start/stop flow. */
 public class MainActivity extends Activity {
-    private static final int REQ_CAPTURE = 100, REQ_NOTIF = 101;
+    private static final int REQ_CAPTURE = 100, REQ_NOTIF = 101, REQ_IMPORT_PGN = 102, REQ_EXPORT_PGN = 103;
     static final int HOME = 0, CAPTURE = 1, ANALYSIS = 2, LIBRARY = 3, SETTINGS = 4;
     private static final String[] NAMES = {"Home", "Capture", "Analysis", "Library", "Settings"};
     private static final int[] ICONS = {IconView.HOME, IconView.CAPTURE, IconView.ANALYSIS, IconView.LIBRARY, IconView.SETTINGS};
 
     private final Handler tick = new Handler(Looper.getMainLooper());
+    private final ExecutorService pgnIo = Executors.newSingleThreadExecutor();
+    private Game exportGame;
     private FrameLayout content; private LinearLayout nav; private final Screen[] tabs = new Screen[5];
     private final List<Screen> stack = new ArrayList<>(); private int tab = -1;
     private final IconView[] navIcons = new IconView[5]; private final TextView[] navText = new TextView[5]; private final View[] navBar = new View[5];
@@ -55,7 +63,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (i.hasExtra("tab")) { stack.clear(); selectTab(i.getIntExtra("tab", HOME)); } }
     @Override protected void onResume() { super.onResume(); tick.post(poll); Screen s = top(); if (s != null) { s.onShow(); s.refresh(); } }
     @Override protected void onPause() { tick.removeCallbacks(poll); super.onPause(); }
-    @Override protected void onDestroy() { tick.removeCallbacksAndMessages(null); Screen s = top(); if (s != null) s.onHide(); super.onDestroy(); }
+    @Override protected void onDestroy() { tick.removeCallbacksAndMessages(null); pgnIo.shutdown(); Screen s = top(); if (s != null) s.onHide(); super.onDestroy(); }
 
     private Screen top() { return stack.isEmpty() ? (tab >= 0 ? tabs[tab] : null) : stack.get(stack.size() - 1); }
 
@@ -77,6 +85,23 @@ public class MainActivity extends Activity {
     }
     void openGame(Game g) { ((AnalysisScreen) screen(ANALYSIS)).showGame(g); stack.clear(); selectTab(ANALYSIS); }
     Screen screen(int t) { if (tabs[t] == null) tabs[t] = make(t); return tabs[t]; }
+
+    void choosePgnImport() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/x-chess-pgn", "application/vnd.chess-pgn", "text/plain"})
+                .addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i, REQ_IMPORT_PGN);
+    }
+
+    void choosePgnExport(Game game) {
+        exportGame = game;
+        String title = game.headers.get("Event");
+        if (title == null || title.trim().isEmpty()) title = game.title();
+        String filename = title.replaceAll("[^A-Za-z0-9._-]+", "_");
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/x-chess-pgn")
+                .putExtra(Intent.EXTRA_TITLE, filename + ".pgn").addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i, REQ_EXPORT_PGN);
+    }
 
     @Override public void onBackPressed() {
         if (!stack.isEmpty()) pop(); else if (tab != HOME) selectTab(HOME); else super.onBackPressed();
@@ -107,6 +132,26 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req == REQ_IMPORT_PGN && res == RESULT_OK && data != null && data.getData() != null) {
+            Screen library = screen(LIBRARY);
+            if (library instanceof LibraryScreen) ((LibraryScreen) library).importPgn(data.getData());
+            return;
+        }
+        if (req == REQ_EXPORT_PGN && res == RESULT_OK && data != null && data.getData() != null && exportGame != null) {
+            Uri uri = data.getData(); Game game = exportGame; exportGame = null;
+            pgnIo.execute(() -> {
+                try (OutputStream out = getContentResolver().openOutputStream(uri);
+                     Writer writer = out == null ? null : new OutputStreamWriter(out, StandardCharsets.UTF_8)) {
+                    if (writer == null) throw new java.io.IOException("Could not open the selected destination.");
+                    writer.write(game.toPgn()); writer.flush();
+                    tick.post(() -> Toast.makeText(this, "PGN exported", Toast.LENGTH_SHORT).show());
+                } catch (Exception e) {
+                    tick.post(() -> Toast.makeText(this, "PGN export failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                }
+            });
+            return;
+        }
+        if (req == REQ_EXPORT_PGN && res != RESULT_OK) exportGame = null;
         if (req == REQ_CAPTURE && res == RESULT_OK) {
             Intent i = new Intent(this, ScanService.class); i.putExtra("code", res); i.putExtra("data", data);
             startForegroundService(i); Live.running = true; Live.status = "Starting...";

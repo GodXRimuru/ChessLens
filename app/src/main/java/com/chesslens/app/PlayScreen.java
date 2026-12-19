@@ -86,6 +86,10 @@ final class PlayScreen extends Screen {
         chess = new Chess();
         game = new Game(); game.id = System.currentTimeMillis(); game.started = game.id; game.updated = game.id;
         game.userWhite = whiteSide; game.mode = "Play vs Stockfish"; game.result = "In progress";
+        game.headers.put("Event", "ChessLens vs Stockfish"); game.headers.put("Site", "ChessLens");
+        game.headers.put("Date", new java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US).format(new java.util.Date(game.started)));
+        game.headers.put("Round", "-"); game.headers.put("White", whiteSide ? "Player" : "Stockfish");
+        game.headers.put("Black", whiteSide ? "Stockfish" : "Player");
         flipped = !Prefs.whiteBottom(a); selected = -1; lastFrom = lastTo = -1; ended = false; busy = false; openingPlies = -1;
         positionVersion++;
         setup.setVisibility(View.GONE); gameArea.setVisibility(View.VISIBLE);
@@ -174,11 +178,11 @@ final class PlayScreen extends Screen {
         if (end == Chess.End.NONE) return false;
         ended = true; busy = false;
         switch (end) {
-            case CHECKMATE: game.result = (chess.whiteToMove() ? "Black" : "White") + " wins \u00B7 Checkmate"; break;
-            case STALEMATE: game.result = "Draw \u00B7 Stalemate"; break;
-            case INSUFFICIENT: game.result = "Draw \u00B7 Insufficient material"; break;
-            case FIFTY: game.result = "Draw \u00B7 50-move rule"; break;
-            default: game.result = "Draw \u00B7 Threefold repetition"; break;
+            case CHECKMATE: game.result = (chess.whiteToMove() ? "Black" : "White") + " wins \u00B7 Checkmate"; game.pgnResult = chess.whiteToMove() ? "0-1" : "1-0"; break;
+            case STALEMATE: game.result = "Draw \u00B7 Stalemate"; game.pgnResult = "1/2-1/2"; break;
+            case INSUFFICIENT: game.result = "Draw \u00B7 Insufficient material"; game.pgnResult = "1/2-1/2"; break;
+            case FIFTY: game.result = "Draw \u00B7 50-move rule"; game.pgnResult = "1/2-1/2"; break;
+            default: game.result = "Draw \u00B7 Threefold repetition"; game.pgnResult = "1/2-1/2"; break;
         }
         status.setText(game.result); updateBoard(); GameStore.save(a, game); return true;
     }
@@ -189,7 +193,7 @@ final class PlayScreen extends Screen {
         positionVersion++;
         int remove = game.moves.size() >= 2 ? 2 : 1;
         synchronized (game) { while (remove-- > 0) game.moves.remove(game.moves.size() - 1); }
-        game.result = "In progress"; rebuildPosition(); updateOpening(); updateBoard(); GameStore.save(a, game);
+        game.result = "In progress"; game.pgnResult = "*"; rebuildPosition(); updateOpening(); updateBoard(); GameStore.save(a, game);
         status.setText(chess.whiteToMove() == whiteSide ? "Your move" : "Stockfish to move");
         if (chess.whiteToMove() != whiteSide) searchEngineMove();
     }
@@ -213,6 +217,7 @@ final class PlayScreen extends Screen {
                 .setPositiveButton("Resign", (dialog, which) -> {
                     ended = true; busy = false;
                     game.result = (whiteSide ? "Black" : "White") + " wins \u00B7 Resignation";
+                    game.pgnResult = whiteSide ? "0-1" : "1-0";
                     status.setText(game.result); GameStore.save(a, game);
                 }).show();
     }

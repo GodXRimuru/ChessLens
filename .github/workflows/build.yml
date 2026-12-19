@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Core logic tests (chess rules, FEN, openings, book)
+      - name: Core logic tests (chess rules, FEN, PGN, metrics, openings, book)
         run: |
           mkdir -p /tmp/core
           javac -d /tmp/core app/src/main/java/com/chesslens/core/*.java tools/CoreTests.java
@@ -46,24 +46,35 @@ jobs:
           APK=app/build/export/ChessLens.apk
           test -s "$APK" || { echo "::error::ChessLens.apk was not produced"; ls -la app/build/export app/build/outputs/apk/debug || true; exit 1; }
           unzip -tq "$APK"
+          test -s app/build/export/ChessLens_v0.3.apk
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
           $AAPT dump badging "$APK" | grep -E "^package: name='com.chesslens'" || { echo "::error::wrong package id"; exit 1; }
-          ls -la app/build/export
+          $AAPT dump badging "$APK" | grep -E "versionName='0.3'" || { echo "::error::wrong version name"; exit 1; }
+
+      - name: Package source project
+        run: |
+          mkdir -p app/build/export
+          zip -qr app/build/export/ChessLens_v0.3.zip . \
+            -x ".git/*" "app/build/*" ".gradle/*" "**/.DS_Store"
+          unzip -tq app/build/export/ChessLens_v0.3.zip
+          ls -lh app/build/export
 
       - uses: actions/upload-artifact@v4
         with:
           name: ChessLens-apk
           path: |
             app/build/export/ChessLens.apk
-            app/build/export/ChessLens_v0.2.apk
+            app/build/export/ChessLens_v0.3.apk
+            app/build/export/ChessLens_v0.3.zip
           if-no-files-found: error
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: ChessLens v0.2 build ${{ github.run_number }}
+          name: ChessLens v0.3 build ${{ github.run_number }}
           files: |
             app/build/export/ChessLens.apk
-            app/build/export/ChessLens_v0.2.apk
+            app/build/export/ChessLens_v0.3.apk
+            app/build/export/ChessLens_v0.3.zip
           fail_on_unmatched_files: true

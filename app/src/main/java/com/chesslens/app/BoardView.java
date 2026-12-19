@@ -51,15 +51,16 @@ final class BoardView extends View {
         try { b = Fen.expand(fen); } catch (Exception e) { b = new char[64]; }
         for (int sq = 0; sq < 64; sq++) {
             boolean light = (sq % 8 + sq / 8) % 2 == 1; float x = cx(sq, q) - q / 2, y = cy(sq, q) - q / 2;
-            int color = light ? 0xFFD3D6DC : 0xFF4B505B;
-            if (sq == mark || sq == lastFrom) color = light ? 0xFFE6D98A : 0xFFB8A95E;
+            int[] colors = colors(getContext());
+            int color = light ? colors[0] : colors[1];
+            if (Prefs.lastMove(getContext()) && (sq == mark || sq == lastFrom)) color = light ? colors[2] : colors[3];
             if (sq == selected) color = light ? 0xFFB9E6A1 : 0xFF86B75E;
-            if (sq == checkSquare) color = light ? 0xFFF08080 : 0xFFCB4B4B;
+            if (Prefs.checkMark(getContext()) && sq == checkSquare) color = light ? 0xFFF08080 : 0xFFCB4B4B;
             p.setColor(color); c.drawRect(x, y, x + q, y + q, p);
         }
         p.setColor(0xAA14392E);
-        for (int sq : legalTargets) c.drawCircle(cx(sq, q), cy(sq, q), q * (b[sq] == 0 ? 0.13f : 0.38f), p);
-        if (coords) {
+        if (Prefs.legalHints(getContext())) for (int sq : legalTargets) c.drawCircle(cx(sq, q), cy(sq, q), q * (b[sq] == 0 ? 0.13f : 0.38f), p);
+        if (coords && Prefs.coordinates(getContext())) {
             tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextSize(q * 0.2f); tp.setTextAlign(Paint.Align.LEFT);
             for (int i = 0; i < 8; i++) {
                 int fsq = flipped ? 7 - i : i, r0 = flipped ? 7 : 0; tp.setColor((fsq + r0) % 2 == 1 ? 0xFF4B505B : 0xFFD3D6DC);
@@ -69,7 +70,8 @@ final class BoardView extends View {
             }
             tp.setTextAlign(Paint.Align.CENTER);
         }
-        tp.setTextSize(q * 0.82f); tp.setTypeface(Typeface.DEFAULT);
+        Typeface pieces = Prefs.pieceSet(getContext()) == 1 ? Typeface.create("serif", Typeface.NORMAL) : Typeface.DEFAULT;
+        tp.setTextSize(q * 0.82f); tp.setTypeface(pieces);
         Paint.FontMetrics fm = tp.getFontMetrics(); float off = -(fm.ascent + fm.descent) / 2f;
         for (int sq = 0; sq < 64; sq++) {
             char ch = b[sq]; if (ch == 0) continue; boolean white = Character.isUpperCase(ch);
@@ -85,6 +87,15 @@ final class BoardView extends View {
             float ex = bx - 0.3f * q * ca, ey = by - 0.3f * q * sa; c.drawLine(ax + 0.2f * q * ca, ay + 0.2f * q * sa, ex, ey, p);
             p.setStyle(Paint.Style.FILL); Path h = new Path(); float hw = 0.26f * q;
             h.moveTo(bx - 0.04f * q * ca, by - 0.04f * q * sa); h.lineTo(ex - hw * sa, ey + hw * ca); h.lineTo(ex + hw * sa, ey - hw * ca); h.close(); c.drawPath(h, p);
+        }
+
+        private static int[] colors(Context context) {
+            switch (Prefs.boardTheme(context)) {
+                case 1: return new int[]{0xFFF0D9B5, 0xFFB58863, 0xFFEBCB70, 0xFF9C754A};
+                case 2: return new int[]{0xFFDCE7F2, 0xFF63829A, 0xFFF3D36B, 0xFFB3943E};
+                case 3: return new int[]{0xFFD7E9D1, 0xFF477257, 0xFFE9D46A, 0xFF8F7A36};
+                default: return new int[]{0xFFD3D6DC, 0xFF4B505B, 0xFFE6D98A, 0xFFB8A95E};
+            }
         }
     }
 }

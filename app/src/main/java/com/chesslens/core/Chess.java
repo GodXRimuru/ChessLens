@@ -31,6 +31,7 @@ public final class Chess {
     }
     public boolean whiteToMove() { return white; }
     public char pieceAt(int sq) { return b[sq]; }
+    public int fullMoveNumber() { return full; }
     public List<String> moves() { return Collections.unmodifiableList(played); }
     public int halfmoveClock() { return half; }
 

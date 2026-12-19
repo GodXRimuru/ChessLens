@@ -10,19 +10,31 @@ import android.widget.*;
 
 import java.util.List;
 import java.util.Locale;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import com.chesslens.core.Pgn;
 
 final class LibraryScreen extends Screen {
     private static final String[] FILTERS = {"All games", "Accurate 80%+", "Brilliant / Great", "With blunders"};
     private List<Game> all; private int filter; private String query = ""; private LinearLayout listBox; private final TextView[] chips = new TextView[FILTERS.length]; private LinearLayout chipRow;
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final ExecutorService importWorker = Executors.newSingleThreadExecutor();
 
     LibraryScreen(MainActivity a) { super(a); }
 
     @Override View build() {
         LinearLayout root = Ui.vbox(a);
-        TextView clear = Ui.text(a, "CLEAR", 11.5f, Ui.RED, true); clear.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), 0, Ui.dp(a, 8));
+        LinearLayout actions = Ui.hbox(a);
+        TextView import = Ui.text(a, "IMPORT PGN", 10.5f, Ui.ACCENT, true); import.setPadding(Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10));
+        import.setOnClickListener(v -> a.choosePgnImport()); actions.addView(import);
+        TextView clear = Ui.text(a, "CLEAR", 10.5f, Ui.RED, true); clear.setPadding(Ui.dp(a, 8), Ui.dp(a, 10), 0, Ui.dp(a, 10));
         clear.setOnClickListener(v -> confirmClear());
-        root.addView(Ui.topBar(a, "Game History", null, clear));
+        actions.addView(clear);
+        root.addView(Ui.topBar(a, "Game History", null, actions));
         LinearLayout head = Ui.vbox(a); head.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 8));
         LinearLayout sb = Ui.hbox(a); sb.setBackground(Ui.rounded(a, Ui.CARD, 12, Ui.BORDER)); sb.setPadding(Ui.dp(a, 12), 0, Ui.dp(a, 6), 0);
         sb.addView(new IconView(a, IconView.SEARCH, Ui.TEXT2, 20));
@@ -44,6 +56,38 @@ final class LibraryScreen extends Screen {
     }
 
     @Override void onShow() { GameStore.list(a, main, l -> { all = l; render(); }); }
+
+    void importPgn(android.net.Uri uri) {
+        importWorker.execute(() -> {
+            try {
+                String pgn;
+                try (InputStream input = a.getContentResolver().openInputStream(uri);
+                     ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                    if (input == null) throw new java.io.IOException("Could not open the selected PGN file.");
+                    byte[] buffer = new byte[8192]; int n; int total = 0;
+                    while ((n = input.read(buffer)) != -1) {
+                        total += n;
+                        if (total > 5 * 1024 * 1024) throw new java.io.IOException("PGN file exceeds the 5 MB import limit.");
+                        bytes.write(buffer, 0, n);
+                    }
+                    pgn = bytes.toString(StandardCharsets.UTF_8.name());
+                }
+                List<Pgn.GameData> parsed = Pgn.parse(pgn);
+                if (parsed.size() > GameStore.MAX_GAMES) throw new IllegalArgumentException("The file contains " + parsed.size() + " games; import 50 or fewer at a time.");
+                List<Game> imported = new ArrayList<>();
+                long baseId = System.currentTimeMillis();
+                for (int i = 0; i < parsed.size(); i++) {
+                    Game g = Game.fromPgn(parsed.get(i)); g.id = baseId + i; imported.add(g);
+                }
+                GameStore.saveAll(a, imported, () -> GameStore.list(a, main, l -> { all = l; render(); }), main);
+                main.post(() -> Toast.makeText(a, "Imported " + imported.size() + " PGN game" + (imported.size() == 1 ? "" : "s"), Toast.LENGTH_LONG).show());
+            } catch (Exception e) {
+                main.post(() -> new AlertDialog.Builder(a).setTitle("PGN import failed")
+                        .setMessage(e.getMessage() == null ? "The selected file could not be imported." : e.getMessage())
+                        .setPositiveButton("OK", null).show());
+            }
+        });
+    }
 
     private boolean matches(Game g) {
         int ac = g.accuracy();
@@ -72,6 +116,8 @@ final class LibraryScreen extends Screen {
         LinearLayout c = Ui.card(a); c.setOrientation(LinearLayout.HORIZONTAL); c.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout t = Ui.vbox(a); int ac = g.accuracy();
         LinearLayout top = Ui.hbox(a); top.addView(Ui.text(a, g.title(), 15, Ui.TEXT, true), Ui.weight(1));
+        TextView export = Ui.text(a, "PGN", 10.5f, Ui.GOLD, true); export.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8));
+        export.setOnClickListener(v -> a.choosePgnExport(g)); top.addView(export);
         TextView replay = Ui.text(a, "REPLAY", 10.5f, Ui.ACCENT, true); top.addView(replay); t.addView(top);
         TextView s1 = Ui.text(a, g.mode + " \u00B7 " + g.result + " \u00B7 " + g.fullMoves() + " moves", 12, Ui.TEXT2, false); s1.setPadding(0, Ui.dp(a, 6), 0, 0); t.addView(s1);
         if (!g.opening.isEmpty()) { TextView op = Ui.text(a, g.opening, 11.5f, Ui.GOLD, false); op.setPadding(0, Ui.dp(a, 4), 0, 0); t.addView(op); }

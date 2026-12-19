@@ -36,5 +36,47 @@ public class CoreTests { static int fail=0;
   // book.txt (existing asset) still loads
   Book bk=Book.load(new FileInputStream("app/src/main/assets/book.txt")); eq("book.txt size>7000",bk.size()>7000,true);
   eq("book contains 1.e4",bk.contains("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"),true);
+  List<Pgn.GameData> pgn=Pgn.parse("[Event \"One\"]\n[White \"A \\\"Player\\\"\"]\n[Result \"1-0\"]\n\n1. e4 {King pawn} e5 (1... c5 {ignored branch}) 2. Nf3 Nc6 1-0\n\n[Event \"Two\"]\n[Result \"*\"]\n\n1. d4 d5 *\n");
+  eq("PGN imports multiple games",pgn.size(),2);
+  eq("PGN headers and escaped quote",pgn.get(0).headers.get("White"),"A \"Player\"");
+  eq("PGN validates main line moves",pgn.get(0).san,Arrays.asList("e4","e5","Nf3","Nc6"));
+  eq("PGN preserves mainline comments",pgn.get(0).comments.get(0),"King pawn");
+  eq("PGN skips side variations",pgn.get(0).moves.size(),4);
+  eq("PGN reads game result",pgn.get(0).result,"1-0");
+  String exported=Pgn.export(pgn.get(0).headers,pgn.get(0).startFen,pgn.get(0).moves,pgn.get(0).comments,pgn.get(0).result);
+  Pgn.GameData roundTrip=Pgn.parse(exported).get(0);
+  eq("PGN export/import round trip",roundTrip.moves,pgn.get(0).moves);
+  eq("PGN export preserves comments",roundTrip.comments.get(0),"King pawn");
+  boolean badPgn=false; try { Pgn.parse("1. e4 e5 2. e5 *"); } catch (IllegalArgumentException ex) { badPgn=true; }
+  eq("PGN rejects illegal moves",badPgn,true);
+  boolean badResult=false; try { Pgn.parse("[Result \"1-0\"]\n\n1. e4 0-1"); } catch (IllegalArgumentException ex) { badResult=true; }
+  eq("PGN rejects inconsistent results",badResult,true);
+  String setupFen="4k3/8/8/8/8/8/4R3/4K3 w - - 0 1";
+  String setupPgn=Pgn.export(Collections.singletonMap("Event","FEN test"),setupFen,Collections.singletonList("e2e3"),Collections.emptyList(),"*");
+  eq("PGN custom position setup round trip",Pgn.parse(setupPgn).get(0).startFen,setupFen);
+  eq("accuracy zero loss",Math.round(ChessMetrics.accuracyForLoss(0)),100L);
+  eq("accuracy is bounded for forced loss",ChessMetrics.accuracyForLoss(100),0.0);
+  eq("expected score at equal evaluation",ChessMetrics.expectedScore(0),50.0);
+  eq("white loses evaluation points",ChessMetrics.loss(100,0,true)>0,true);
+  eq("black gains evaluation points",ChessMetrics.loss(100,0,false),0.0);
+  ChessMetrics.Report metric=ChessMetrics.fromEvaluations(Arrays.asList(0,0,100,-100),Arrays.asList(
+    "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+    "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
+    "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+    "4k3/8/8/8/8/8/4R3/4K3 w - - 1 3"));
+  eq("accuracy assigns moves by color",metric.whiteMoves+"-"+metric.blackMoves,"2-2");
+  eq("accuracy includes phase buckets",metric.openingAccuracy>=0 && metric.endgameAccuracy>=0,true);
+  ChessMetrics.Report rated=ChessMetrics.fromMoveLosses(Arrays.asList(0.0,0.0,0.0,20.0),Arrays.asList(true,false,true,false),
+    Arrays.asList("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+      "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
+      "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+      "4k3/8/8/8/8/8/4R3/4K3 w - - 1 3"));
+  eq("accuracy penalizes expected-score loss",rated.blackAccuracy<rated.whiteAccuracy,true);
+  eq("accuracy API returns bounded value",rated.overallAccuracy>=0 && rated.overallAccuracy<=100,true);
+  eq("bundled training puzzles are checked legal mates",TrainingPuzzles.bundled().size(),4);
+  for(TrainingPuzzles.Puzzle puzzle:TrainingPuzzles.bundled()) {
+    eq("puzzle solution "+puzzle.id,puzzle.isCorrect(puzzle.solution),true);
+    eq("puzzle rejects unrelated move "+puzzle.id,puzzle.isCorrect("a2a3"),false);
+  }
   System.out.println(fail==0?"ALL PASSED":"FAILURES: "+fail); System.exit(fail);
  }}

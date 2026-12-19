@@ -22,7 +22,8 @@ final class Prefs {
     // keys + defaults
     static final String THREADS = "threads", HASH = "hash", DEPTH = "depth", FPS = "fps",
             ARROW = "arrow", BADGE = "badge", OPACITY = "opacity", FLOATER = "floater", OV_STATE = "ov_state", EVALBAR = "evalbar",
-            HAPTICS = "haptics", SOUND = "sound", WHITE_BOTTOM = "white_bottom";
+            HAPTICS = "haptics", SOUND = "sound", WHITE_BOTTOM = "white_bottom", BOARD_THEME = "board_theme",
+            PIECE_SET = "piece_set", COORDS = "coords", LEGAL_HINTS = "legal_hints", LAST_MOVE = "last_move", CHECK_MARK = "check_mark";
     static int threads(Context c) { return num(c, THREADS, 2); }
     static int hash(Context c) { return num(c, HASH, 64); }
     static int depth(Context c) { return num(c, DEPTH, 12); }
@@ -36,4 +37,10 @@ final class Prefs {
     static boolean haptics(Context c) { return bool(c, HAPTICS, true); }
     static boolean sound(Context c) { return bool(c, SOUND, false); }
     static boolean whiteBottom(Context c) { return bool(c, WHITE_BOTTOM, true); }
+    static int boardTheme(Context c) { return num(c, BOARD_THEME, 0); }
+    static int pieceSet(Context c) { return num(c, PIECE_SET, 0); }
+    static boolean coordinates(Context c) { return bool(c, COORDS, true); }
+    static boolean legalHints(Context c) { return bool(c, LEGAL_HINTS, true); }
+    static boolean lastMove(Context c) { return bool(c, LAST_MOVE, true); }
+    static boolean checkMark(Context c) { return bool(c, CHECK_MARK, true); }
 }

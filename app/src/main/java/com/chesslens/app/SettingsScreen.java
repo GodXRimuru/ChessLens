@@ -23,6 +23,16 @@ final class SettingsScreen extends Screen {
                 Ui.toggleRow(a, "White at bottom", "Use the White-side board orientation", Prefs.whiteBottom(a), on -> Prefs.put(a, Prefs.WHITE_BOTTOM, on)));
         c.addView(pref);
 
+        c.addView(Ui.label(a, "Board customization"));
+        LinearLayout board = Ui.group(a);
+        Ui.addRows(board, Ui.segRow(a, "Board theme", new String[]{"Classic", "Wood", "Ocean", "Forest"}, Prefs.boardTheme(a), i -> Prefs.put(a, Prefs.BOARD_THEME, i)),
+                Ui.segRow(a, "Piece style", new String[]{"Classic", "Serif"}, Prefs.pieceSet(a), i -> Prefs.put(a, Prefs.PIECE_SET, i)),
+                Ui.toggleRow(a, "Coordinates", null, Prefs.coordinates(a), on -> Prefs.put(a, Prefs.COORDS, on)),
+                Ui.toggleRow(a, "Legal move hints", null, Prefs.legalHints(a), on -> Prefs.put(a, Prefs.LEGAL_HINTS, on)),
+                Ui.toggleRow(a, "Last move highlight", null, Prefs.lastMove(a), on -> Prefs.put(a, Prefs.LAST_MOVE, on)),
+                Ui.toggleRow(a, "Check highlight", null, Prefs.checkMark(a), on -> Prefs.put(a, Prefs.CHECK_MARK, on)));
+        c.addView(board);
+
         c.addView(Ui.label(a, "Analysis"));
         LinearLayout an = Ui.group(a);
         Ui.addRows(an, Ui.toggleRow(a, "Show evaluation bar", null, Prefs.evalBar(a), on -> Prefs.put(a, Prefs.EVALBAR, on)),
