@@ -18,7 +18,7 @@
 - Added Play vs Stockfish with side and strength choices, legal-move highlights, last-move/check display, flip, undo, resign and automatic checkmate/draw results. UCI work is serialized on one background executor and games are saved to `GameStore`.
 - Opening names from `Openings.identify()` are shown in Analysis and the expanded overlay; history now displays mode, result and opening, with replay, per-game delete and confirmed clear-all.
 - Added haptics, sound and board-orientation preferences; refreshed Home and Splash styling.
-- Board scanning reuses the known board rectangle instead of searching the full screen for every update, debounces changing positions, filters low-confidence scans, and restores the panel after each clean capture so unsuccessful scans do not leave it hidden.
+- Board scanning reuses the known board rectangle instead of searching the full screen for every update, debounces changing positions, filters low-confidence scans, and restores the panel after each clean capture so unsuccessful scans do not leave it hidden. The default analysis depth is 12 (still configurable) for quicker move feedback.
 
 ## Validation and remaining device checks
 - `tools/CoreTests.java` passes after these changes.

@@ -25,7 +25,7 @@ final class Prefs {
             HAPTICS = "haptics", SOUND = "sound", WHITE_BOTTOM = "white_bottom";
     static int threads(Context c) { return num(c, THREADS, 2); }
     static int hash(Context c) { return num(c, HASH, 64); }
-    static int depth(Context c) { return num(c, DEPTH, 16); }
+    static int depth(Context c) { return num(c, DEPTH, 12); }
     static int fps(Context c) { return num(c, FPS, 3); }
     static boolean arrow(Context c) { return bool(c, ARROW, true); }
     static boolean badge(Context c) { return bool(c, BADGE, true); }
