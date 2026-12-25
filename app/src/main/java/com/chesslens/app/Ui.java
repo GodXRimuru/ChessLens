@@ -17,8 +17,8 @@ import android.media.ToneGenerator;
 /** Design-system helpers: colours, cards, buttons, chips and settings rows shared by every screen. */
 final class Ui {
     private Ui() {}
-    static final int BG = 0xFF101114, BG2 = 0xFF15171B, CARD = 0xFF1C1F25, ACCENT = 0xFF00D99A, ACCENT_DARK = 0xFF00A877, GOLD = 0xFFD9B45B,
-            TEXT = 0xFFFFFFFF, TEXT2 = 0xFF92959E, BORDER = 0xFF292D35, RED = 0xFFE42024;
+    static final int BG = 0xFF0B0F0E, BG2 = 0xFF141B19, CARD = 0xFF111816, ACCENT = 0xFF10B981, ACCENT_DARK = 0xFF059669, GOLD = 0xFFD9B45B,
+            TEXT = 0xFFF5F8F6, TEXT2 = 0xFF929D98, BORDER = 0xFF26342E, RED = 0xFFE46B67;
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL), BOLD = Typeface.create("sans-serif", Typeface.BOLD),
             CONDENSED = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     private static ToneGenerator tone;

@@ -34,15 +34,16 @@ public class MainActivity extends Activity {
     static final int HOME = 0, ANALYSIS = 1, PLAY = 2, TRAINING = 3, OPENINGS = 4, HISTORY = 5, STATISTICS = 6, PROFILE = 7, SETTINGS = 8;
     /** Compatibility names used by existing screens; Capture is a pushed sub-screen. */
     static final int CAPTURE = HOME, LIBRARY = HISTORY;
-    private static final String[] NAMES = {"Home", "Analysis", "Play", "Train", "Openings", "History", "Stats", "Profile", "Settings"};
-    private static final int[] ICONS = {IconView.HOME, IconView.ANALYSIS, IconView.PLAY, IconView.CHECK, IconView.SEARCH, IconView.LIBRARY, IconView.EXPAND, IconView.SETTINGS, IconView.SETTINGS};
+    private static final int[] NAV_TABS = {HOME, ANALYSIS, PLAY, TRAINING, STATISTICS, PROFILE, SETTINGS};
+    private static final String[] NAMES = {"Home", "Analysis", "Play", "Train", "Stats", "Profile", "Settings"};
+    private static final int[] ICONS = {IconView.HOME, IconView.ANALYSIS, IconView.PLAY, IconView.CHECK, IconView.STATS, IconView.PROFILE, IconView.SETTINGS};
 
     private final Handler tick = new Handler(Looper.getMainLooper());
     private final ExecutorService pgnIo = Executors.newSingleThreadExecutor();
     private Game exportGame;
     private FrameLayout content; private LinearLayout nav; private final Screen[] tabs = new Screen[9];
     private final List<Screen> stack = new ArrayList<>(); private int tab = -1;
-    private final IconView[] navIcons = new IconView[9]; private final TextView[] navText = new TextView[9]; private final View[] navBar = new View[9];
+    private final IconView[] navIcons = new IconView[NAV_TABS.length]; private final TextView[] navText = new TextView[NAV_TABS.length]; private final View[] navBar = new View[NAV_TABS.length];
     private final Runnable poll = new Runnable() { @Override public void run() { Screen s = top(); if (s != null) s.refresh(); tick.postDelayed(this, 500); } };
 
     @Override protected void onCreate(Bundle b) {
@@ -53,14 +54,14 @@ public class MainActivity extends Activity {
         nav = Ui.hbox(this); nav.setBackgroundColor(Ui.BG2);
         android.widget.HorizontalScrollView navScroll = new android.widget.HorizontalScrollView(this);
         navScroll.setHorizontalScrollBarEnabled(false); navScroll.setFillViewport(true);
-        navScroll.addView(nav, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 72) * 9, Ui.dp(this, 62)));
+        navScroll.addView(nav, new android.widget.FrameLayout.LayoutParams(-1, Ui.dp(this, 62)));
         root.addView(navScroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 62)));
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < NAV_TABS.length; i++) {
             final int idx = i; FrameLayout cell = new FrameLayout(this); LinearLayout c = Ui.vbox(this); c.setGravity(Gravity.CENTER);
             navIcons[i] = new IconView(this, ICONS[i], Ui.TEXT2, 22); navText[i] = Ui.text(this, NAMES[i], 10.5f, Ui.TEXT2, false); navText[i].setPadding(0, Ui.dp(this, 4), 0, 0);
             c.addView(navIcons[i]); c.addView(navText[i]); cell.addView(c, new FrameLayout.LayoutParams(-1, -1));
             navBar[i] = new View(this); navBar[i].setBackgroundColor(Ui.ACCENT); navBar[i].setVisibility(View.INVISIBLE); cell.addView(navBar[i], new FrameLayout.LayoutParams(-1, Ui.dp(this, 2), Gravity.TOP));
-            cell.setOnClickListener(v -> { stack.clear(); selectTab(idx); }); nav.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));
+            cell.setOnClickListener(v -> { stack.clear(); selectTab(NAV_TABS[idx]); }); nav.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));
         }
         setContentView(root);
         selectTab(b == null ? getIntent().getIntExtra("tab", HOME) : HOME);
@@ -69,7 +70,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (i.hasExtra("tab")) { stack.clear(); selectTab(i.getIntExtra("tab", HOME)); } }
     @Override protected void onResume() { super.onResume(); tick.post(poll); Screen s = top(); if (s != null) { s.onShow(); s.refresh(); } }
     @Override protected void onPause() { tick.removeCallbacks(poll); super.onPause(); }
-    @Override protected void onDestroy() { tick.removeCallbacksAndMessages(null); pgnIo.shutdown(); Screen s = top(); if (s != null) s.onHide(); super.onDestroy(); }
+    @Override protected void onDestroy() { tick.removeCallbacksAndMessages(null); ReviewRunner.cancel(); pgnIo.shutdown(); Screen s = top(); if (s != null) s.onHide(); super.onDestroy(); }
 
     private Screen top() { return stack.isEmpty() ? (tab >= 0 ? tabs[tab] : null) : stack.get(stack.size() - 1); }
 
@@ -84,12 +85,13 @@ public class MainActivity extends Activity {
     void selectTab(int t) {
         Screen old = top(); if (old != null && old != tabs[t]) old.onHide();
         tab = t; if (tabs[t] == null) tabs[t] = make(t);
-        for (int i = 0; i < 9; i++) { boolean on = i == t; navIcons[i].set(ICONS[i], on ? Ui.ACCENT : Ui.TEXT2); navText[i].setTextColor(on ? Ui.ACCENT : Ui.TEXT2); navBar[i].setVisibility(on ? View.VISIBLE : View.INVISIBLE); }
+        for (int i = 0; i < NAV_TABS.length; i++) { boolean on = NAV_TABS[i] == t; navIcons[i].set(ICONS[i], on ? Ui.ACCENT : Ui.TEXT2); navText[i].setTextColor(on ? Ui.ACCENT : Ui.TEXT2); navBar[i].setVisibility(on ? View.VISIBLE : View.INVISIBLE); }
         show(tabs[t], true);
     }
     void push(Screen s) { Screen old = top(); if (old != null) old.onHide(); stack.add(s); show(s, false); }
     void pop() { if (!stack.isEmpty()) { top().onHide(); stack.remove(stack.size() - 1); } show(top(), stack.isEmpty()); }
     private void show(Screen s, boolean showNav) {
+        if (s instanceof PlayScreen) ReviewRunner.cancel();   // Play starts its own engine
         content.removeAllViews(); content.addView(s.view(), new FrameLayout.LayoutParams(-1, -1)); nav.setVisibility(showNav ? View.VISIBLE : View.GONE); s.onShow(); s.refresh();
     }
     void openGame(Game g) { ((AnalysisScreen) screen(ANALYSIS)).showGame(g); stack.clear(); selectTab(ANALYSIS); }
@@ -125,6 +127,7 @@ public class MainActivity extends Activity {
 
     void startAnalysis() {
         if (Live.running) return;
+        ReviewRunner.cancel();   // never run two engines at once
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Allow 'Display over other apps', then come back and tap Start", Toast.LENGTH_LONG).show(); openOverlaySettings(); return;
         }

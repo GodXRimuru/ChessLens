@@ -23,7 +23,11 @@ import com.chesslens.core.*;
 
 import java.io.File;
 import java.nio.ByteBuffer;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Foreground service: captures the screen, reads the board, rates moves with Stockfish and drives the overlay. */
 public class ScanService extends Service {
@@ -33,6 +37,8 @@ public class ScanService extends Service {
     private FloatPanel panel; private WindowManager.LayoutParams panelLp; private volatile Game game; private volatile boolean userWhite = true;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean running; private Thread worker;
+    private volatile Engine activeEngine;
+    private final AtomicInteger analysisGeneration = new AtomicInteger();
     private int W, H;
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -68,7 +74,7 @@ public class ScanService extends Service {
         lp.gravity = Gravity.TOP | Gravity.START;
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         wm.addView(overlay, lp);
-        Live.running = true; Live.paused = false; Live.arrowsHidden = false; Live.engineMissing = false; Live.current = null; Live.opening = ""; Live.status = "Scanning for a chess board...";
+        Live.running = true; Live.paused = false; Live.arrowsHidden = false; Live.engineMissing = false; Live.current = null; Live.suggestion = null; Live.opening = ""; Live.status = "Scanning for a chess board...";
         if (Prefs.floater(this)) addPanel();
         applyPrefs();
 
@@ -94,7 +100,15 @@ public class ScanService extends Service {
         panelLp.gravity = Gravity.TOP | Gravity.START; panelLp.x = Prefs.num(this, "ov_x", Ui.dp(this, 12)); panelLp.y = Prefs.num(this, "ov_y", Ui.dp(this, 120));
         panel = new FloatPanel(this, wm, panelLp, new FloatPanel.Host() {
             public void onClose() { stopSelf(); }
-            public void onTogglePause() { Live.paused = !Live.paused; applyPrefs(); if (panel != null) panel.refresh(); }
+            public void onTogglePause() {
+                Live.paused = !Live.paused;
+                if (Live.paused) {
+                    analysisGeneration.incrementAndGet();
+                    Engine e = activeEngine;
+                    if (e != null) e.stopSearch();
+                }
+                applyPrefs(); if (panel != null) panel.refresh();
+            }
             public void onToggleArrows() { Live.arrowsHidden = !Live.arrowsHidden; applyPrefs(); if (panel != null) panel.refresh(); }
             public void onOpenApp() { Intent i = new Intent(ScanService.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("tab", 2); startActivity(i); }
             public void onMode(int m) { Prefs.put(ScanService.this, Prefs.OV_STATE, m); }
@@ -168,9 +182,14 @@ public class ScanService extends Service {
 
     private static boolean[] touched(OverlayView.State s) {   // squares the overlay itself paints on (ignored when checking for changes)
         boolean[] t = new boolean[64]; double q = s.board.sq();
-        float[] a = OverlayView.center(s, s.bestFrom), b = OverlayView.center(s, s.bestTo), p = OverlayView.center(s, s.playedTo);
-        for (int i = 0; i <= 24; i++) mark(t, s, a[0] + (b[0] - a[0]) * i / 24f, a[1] + (b[1] - a[1]) * i / 24f);
-        mark(t, s, p[0], p[1]); mark(t, s, p[0] + (float) q * 0.4f, p[1] - (float) q * 0.4f);
+        if (s.bestFrom >= 0 && s.bestTo >= 0) {
+            float[] a = OverlayView.center(s, s.bestFrom), b = OverlayView.center(s, s.bestTo);
+            for (int i = 0; i <= 24; i++) mark(t, s, a[0] + (b[0] - a[0]) * i / 24f, a[1] + (b[1] - a[1]) * i / 24f);
+        }
+        if (s.playedTo >= 0) {
+            float[] p = OverlayView.center(s, s.playedTo);
+            mark(t, s, p[0], p[1]); mark(t, s, p[0] + (float) q * 0.4f, p[1] - (float) q * 0.4f);
+        }
         return t;
     }
     private static void mark(boolean[] t, OverlayView.State s, float x, float y) {
@@ -203,8 +222,14 @@ public class ScanService extends Service {
             if (!exe.exists()) { Live.engineMissing = true; status("Stockfish is missing from this build (arm64 phones only)."); return; }
             int curThreads = Prefs.threads(this), curHash = Prefs.hash(this);
             eng = new Engine(exe.getPath(), curThreads, curHash);
+            activeEngine = eng;
+            game = null; Live.current = null; Live.suggestion = null; Live.opening = "";
             GameTracker tracker = new GameTracker(eng, book);
+            Map<String, Live.Suggestion> liveCache = new LinkedHashMap<String, Live.Suggestion>(64, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Live.Suggestion> eldest) { return size() > 64; }
+            };
             BoardReader.Scan last = null; int[] prevSig = null, candidateSig = null; boolean[] touch = new boolean[64]; boolean shown = false; long lastFull = 0; boolean wasPaused = false; long lastMove = 0; int misses = 0, ticks = 0, stableTicks = 0;
+            String lastAnalysisKey = "";
             while (running) {
                 Thread.sleep(Math.max(100, 1000 / Math.max(1, Prefs.fps(this))));
                 Rater.DEPTH = Prefs.depth(this);
@@ -216,7 +241,7 @@ public class ScanService extends Service {
                     if (!wasPaused) { wasPaused = true; main.post(() -> overlay.setAlpha(0f)); status("Analysis paused"); }
                     drain(); continue;
                 }
-                if (wasPaused) { wasPaused = false; last = null; shown = false; overlay.setState(null); main.post(() -> overlay.setAlpha(Prefs.opacity(this) / 100f)); status("Scanning for a chess board..."); }
+                if (wasPaused) { wasPaused = false; last = null; prevSig = null; shown = false; lastAnalysisKey = ""; overlay.setState(null); main.post(() -> overlay.setAlpha(Prefs.opacity(this) / 100f)); status("Scanning for a chess board..."); }
                 int[] px = last == null ? latestOrCached() : grab(); if (px == null) continue;
                 long now = SystemClock.elapsedRealtime(); boolean changed;
                 if (last == null) changed = now - lastFull > 1200;
@@ -246,32 +271,113 @@ public class ScanService extends Service {
                 candidateSig = null; stableTicks = 0;
                 if (s == null) {
                     misses++;
-                    if (misses >= 3) { last = null; prevSig = null; shown = false; overlay.setState(null); status("Looking for a chess board..."); }
+                    if (misses >= 3) { last = null; prevSig = null; shown = false; Live.suggestion = null; lastAnalysisKey = ""; overlay.setState(null); status("Looking for a chess board..."); }
                     continue;
                 }
                 if (s.confidence < 0.38) {
-                    if (++misses >= 3) { last = null; prevSig = null; shown = false; overlay.setState(null); }
+                    if (++misses >= 3) { last = null; prevSig = null; shown = false; Live.suggestion = null; lastAnalysisKey = ""; overlay.setState(null); }
                     status("Board found - checking piece positions..."); continue;
                 }
                 misses = 0;
                 last = s; prevSig = signature(px, W, s.board); touch = new boolean[64];
-                status("Board found - rating moves...");
+                String previousFen = tracker.fen();
                 GameTracker.Result r = tracker.onScan(s);
+                String positionFen = tracker.fen();
+                if (r == null && previousFen != null && positionFen != null
+                        && !previousFen.equals(positionFen)) {
+                    game = null; Live.current = null; Live.opening = ""; lastMove = 0;
+                }
+                if (positionFen == null || !s.placement.equals(Fen.placement(positionFen))) {
+                    Live.suggestion = null;
+                    lastAnalysisKey = "";
+                    status("Board changed - confirming the position...");
+                } else {
+                    int depth = Prefs.depth(this), time = Prefs.liveTime(this), multiPv = Prefs.multipv(this);
+                    String key = positionFen + "|" + depth + "|" + time + "|" + multiPv + "|" + curThreads + "|" + curHash;
+                    if (!key.equals(lastAnalysisKey)) {
+                        lastAnalysisKey = key;
+                        try {
+                            Live.Suggestion suggestion = liveCache.get(key);
+                            if (suggestion == null) {
+                                int generation = analysisGeneration.get();
+                                status("Analyzing the live position...");
+                                suggestion = analyzePosition(eng, positionFen, depth, time, multiPv);
+                                if (generation != analysisGeneration.get() || Live.paused || !running) continue;
+                                liveCache.put(key, suggestion);
+                            }
+                            Live.suggestion = suggestion;
+                            status(suggestion == null ? "No legal moves in this position" : "Live suggestion: " + suggestion.san);
+                        } catch (IOException e) {
+                            Live.suggestion = null;
+                            status("Engine analysis failed: " + e.getMessage());
+                        }
+                    }
+                }
                 if (r != null) {
-                    OverlayView.State st = new OverlayView.State();
-                    st.board = s.board; st.whiteAtBottom = s.whiteAtBottom; st.bestFrom = r.bestFrom; st.bestTo = r.bestTo; st.playedTo = r.playedTo;
-                    st.playedBest = r.moveUci.equals(r.rating.best);
-                    st.badge = BadgeArt.make(r.rating.label, 160);
-                    touch = touched(st); overlay.setState(st); shown = true;
                     record(r, s.whiteAtBottom, lastMove, openings); lastMove = System.currentTimeMillis();
                     status(r.rating.label + " (" + r.san + ")");
-                } else { overlay.setState(null); shown = false; }
+                }
+                OverlayView.State state = updateOverlay(s);
+                touch = state == null ? new boolean[64] : touched(state);
+                shown = state != null;
+                main.post(this::showAll);
+                candidateSig = null; stableTicks = 0;
             }
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         } catch (Throwable t) {
             Log.e(TAG, "worker failed", t); status("Recovering: " + t.getMessage());
-        } finally { if (eng != null) eng.close(); main.post(this::showAll); }
+        } finally {
+            if (activeEngine == eng) activeEngine = null;
+            if (eng != null) eng.close();
+            main.post(this::showAll);
+        }
+    }
+
+    private Live.Suggestion analyzePosition(Engine eng, String fen, int depth, int time, int multiPv) throws java.io.IOException {
+        if (Live.paused || !running) return null;
+        Chess position = new Chess(fen);
+        List<String> legal = position.legalMoves();
+        if (legal.isEmpty()) return null;
+        Engine.Search search = eng.search(fen, Collections.emptyList(), multiPv,
+                "depth " + depth + " movetime " + time);
+        if (Live.paused || !running) return null;
+
+        String best = search.best;
+        Engine.Line bestLine = null;
+        for (Engine.Line line : search.lines) {
+            if (line.pv.isEmpty() || !legal.contains(line.pv.get(0))) continue;
+            if (best == null) best = line.pv.get(0);
+            if (line.pv.get(0).equals(best)) { bestLine = line; break; }
+        }
+        if (best == null || !legal.contains(best) || bestLine == null)
+            throw new java.io.IOException("Stockfish returned no legal move and evaluation");
+        int score = bestLine.score();
+        int whiteCp = Fen.side(fen) == 'w' ? score : -score;
+        return new Live.Suggestion(fen, best, position.san(best), whiteCp);
+    }
+
+    private OverlayView.State updateOverlay(BoardReader.Scan scan) {
+        OverlayView.State state = new OverlayView.State();
+        state.board = scan.board;
+        state.whiteAtBottom = scan.whiteAtBottom;
+        Live.Suggestion suggestion = Live.suggestion;
+        if (suggestion != null && scan.placement.equals(Fen.placement(suggestion.fen))) {
+            state.bestFrom = Fen.sq(suggestion.uci.substring(0, 2));
+            state.bestTo = Fen.sq(suggestion.uci.substring(2, 4));
+        }
+        Game current = Live.current;
+        if (current != null && !current.moves.isEmpty()) {
+            Game.Move move = current.moves.get(current.moves.size() - 1);
+            state.playedTo = move.playedTo;
+            state.badge = BadgeArt.make(move.label, 160);
+        }
+        if (state.bestFrom < 0 && state.badge == null) {
+            overlay.setState(null);
+            return null;
+        }
+        overlay.setState(state);
+        return state;
     }
 
     private void showAll() { if (overlay != null) overlay.setAlpha(Prefs.opacity(this) / 100f); if (panel != null) { panel.setVisibility(View.VISIBLE); panel.setCaptureHidden(false); } }
@@ -280,7 +386,9 @@ public class ScanService extends Service {
     private void record(GameTracker.Result r, boolean whiteAtBottom, long lastMoveTime, Openings openings) {
         long now = System.currentTimeMillis(); Game g = game;
         if (g == null || (lastMoveTime > 0 && now - lastMoveTime > 10 * 60 * 1000L) || g.moves.size() >= GameStore.MAX_MOVES) {
-            g = new Game(); g.id = now; g.started = now; g.userWhite = whiteAtBottom; g.mode = "Analysis"; game = g;
+            g = new Game(); g.id = now; g.started = now; g.userWhite = whiteAtBottom; g.mode = "Analysis";
+            g.startFen = r.fenBefore == null ? Fen.START : r.fenBefore;
+            game = g;
         }
         Game.Move m = new Game.Move(); m.white = r.white; m.san = r.san; m.bestSan = r.bestSan; m.label = r.rating.label; m.best = r.rating.best; m.fen = r.fenAfter;
         m.uci = r.moveUci; m.evalCp = r.evalCp; m.playedTo = r.playedTo; m.bestFrom = r.bestFrom; m.bestTo = r.bestTo; m.loss = r.rating.loss;
@@ -291,7 +399,9 @@ public class ScanService extends Service {
     }
 
     private void cleanup() {
-        running = false; ACTIVE = false; Live.running = false; Live.paused = false; Live.status = "Idle";
+        running = false; ACTIVE = false; Live.running = false; Live.paused = false; Live.suggestion = null; Live.status = "Idle";
+        analysisGeneration.incrementAndGet();
+        Engine e = activeEngine; if (e != null) e.stopSearch();
         if (worker != null) { worker.interrupt(); worker = null; }
         try { if (overlay != null && wm != null) wm.removeView(overlay); } catch (Exception ignored) {} overlay = null;
         try { if (panel != null && wm != null) wm.removeView(panel); } catch (Exception ignored) {} panel = null;

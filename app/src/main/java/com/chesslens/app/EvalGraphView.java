@@ -12,6 +12,12 @@ final class EvalGraphView extends View {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int[] scores = new int[0];
+    private int[] swings = new int[0];   // dot colour for notable moves, 0 = none
+    private int minWidth;
+
+    /** Lets a long game grow wider than the screen (inside a HorizontalScrollView). */
+    void setMinWidth(int px) { minWidth = px; }
+    float xOf(int index) { float m = Ui.dp(getContext(), 12); return scores.length < 2 ? m : m + (getWidth() - 2 * m) * index / (scores.length - 1f); }
     private int selected = -1;
     private Listener listener;
     private boolean available;
@@ -27,14 +33,19 @@ final class EvalGraphView extends View {
     void setGame(Game game, int selectedMove, boolean available) {
         int size = game == null ? 0 : game.moves.size();
         int[] next = new int[size];
-        if (game != null) for (int i = 0; i < size; i++) next[i] = game.moves.get(i).evalCp;
+        int[] marks = new int[size];
+        if (game != null) for (int i = 0; i < size; i++) {
+            next[i] = game.moves.get(i).evalCp; String l = game.moves.get(i).label;
+            if (l.equals("Brilliant") || l.equals("Great") || l.equals("Mistake") || l.equals("Blunder")) marks[i] = BadgeArt.color(l);
+        }
+        if (!java.util.Arrays.equals(swings, marks)) { swings = marks; invalidate(); }
         if (scores.length != next.length || !java.util.Arrays.equals(scores, next) || selected != selectedMove || this.available != available) {
             scores = next; selected = selectedMove; this.available = available; invalidate();
         }
     }
 
     @Override protected void onMeasure(int width, int height) {
-        int w = MeasureSpec.getSize(width);
+        int w = Math.max(minWidth, MeasureSpec.getSize(width));
         int h = MeasureSpec.getMode(height) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(height) : Ui.dp(getContext(), 112);
         setMeasuredDimension(w, h);
     }
@@ -85,7 +96,8 @@ final class EvalGraphView extends View {
                 canvas.drawLine(previousX, previousY, x, y, paint);
                 paint.setStrokeWidth(Ui.dp(getContext(), 1));
             }
-            if (i == selected || (i > 0 && Math.abs(scores[i] - scores[i - 1]) >= 150)) drawPoint(canvas, x, y, i == selected ? 5 : 3);
+            if (swings.length > i && swings[i] != 0) { paint.setColor(swings[i]); canvas.drawCircle(x, y, Ui.dp(getContext(), 3.5f), paint); }
+            if (i == selected) { paint.setColor(0x66FFFFFF); canvas.drawRect(x - 1, 0, x + 1, getHeight(), paint); drawPoint(canvas, x, y, 5); }
         }
     }
 

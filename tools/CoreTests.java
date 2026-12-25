@@ -2,6 +2,8 @@ import com.chesslens.core.*; import java.io.*; import java.util.*;
 public class CoreTests { static int fail=0;
  static void eq(String n,Object a,Object b){ boolean ok=Objects.equals(a,b); System.out.println((ok?"PASS ":"FAIL ")+n+(ok?"":" got="+a+" want="+b)); if(!ok)fail++; }
  static Chess play(String s){ Chess c=new Chess(); for(String m:s.split(" ")) if(!c.play(m)) throw new RuntimeException("illegal "+m); return c; }
+ static String after(String fen,String move){ Chess c=new Chess(fen); if(!c.play(move)) throw new RuntimeException("illegal "+move); return c.fen(); }
+ static BoardReader.Scan scan(String fen){ BoardReader.Scan s=new BoardReader.Scan(); s.b64=Fen.expand(fen); s.placement=Fen.placement(fen); s.confidence=1; return s; }
  public static void main(String[] a) throws Exception {
   eq("perft start d3",Chess.perft(new Chess(),3),8902L);
   eq("perft start d4",Chess.perft(new Chess(),4),197281L);
@@ -24,6 +26,9 @@ public class CoreTests { static int fail=0;
   eq("promotion moves",new Chess("8/P7/8/8/8/8/k6K/8 w - - 0 1").legalMoves().contains("a7a8q"),true);
   eq("pinned piece can't move",new Chess("4r3/8/8/8/8/8/4N3/4K2k w - - 0 1").legalMoves().stream().anyMatch(m->m.startsWith("e2")),false);
   Chess c=play("e2e4 e7e5"); eq("FEN after 1.e4 e5",c.fen(),"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2");
+  eq("board scan resolves a move without last-move highlights",GameTracker.resolveMove(Fen.START,scan(play("e2e4").fen())),"e2e4");
+  String promotionFen="8/P7/8/8/8/8/k6K/8 w - - 0 1";
+  eq("board scan resolves promotion from recognized piece",GameTracker.resolveMove(promotionFen,scan(after(promotionFen,"a7a8q"))),"a7a8q");
   eq("SAN Nf3",new Chess().san("g1f3"),"Nf3");
   eq("FEN round trip",new Chess(Fen.START).fen(),Fen.START);
   Openings o=Openings.load(new FileInputStream("app/src/main/assets/openings.txt")); System.out.println("openings loaded: "+o.size());

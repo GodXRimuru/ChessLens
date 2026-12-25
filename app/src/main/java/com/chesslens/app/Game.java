@@ -6,6 +6,7 @@ import org.json.JSONObject;
 import com.chesslens.core.Chess;
 import com.chesslens.core.Fen;
 import com.chesslens.core.Pgn;
+import com.chesslens.core.Review;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,16 +17,34 @@ import java.util.Map;
 final class Game {
     static final class Move {
         boolean white; String san, bestSan, label, best, fen, uci, comment; int evalCp, playedTo, bestFrom, bestTo; double loss;
+        int beforeCp, cpl; String explanation = ""; boolean forced;
+        List<Review.PvLine> lines = new ArrayList<>();   // engine options for the position after this move
         JSONObject json() throws JSONException {
-            return new JSONObject().put("w", white).put("san", san).put("l", label).put("b", best).put("bs", bestSan).put("f", fen).put("e", evalCp)
+            return new JSONObject().put("bc", beforeCp).put("cpl", cpl).put("ex", explanation).put("fo", forced).put("lines", linesJson(lines)).put("w", white).put("san", san).put("l", label).put("b", best).put("bs", bestSan).put("f", fen).put("e", evalCp)
                     .put("t", playedTo).put("bf", bestFrom).put("bt", bestTo).put("ls", loss).put("u", uci).put("comment", comment);
         }
         static Move of(JSONObject o) {
             Move m = new Move(); m.white = o.optBoolean("w"); m.san = o.optString("san"); m.label = o.optString("l"); m.best = o.optString("b"); m.bestSan = o.optString("bs", null);
             m.fen = o.optString("f"); m.evalCp = o.optInt("e"); m.playedTo = o.optInt("t"); m.bestFrom = o.optInt("bf"); m.bestTo = o.optInt("bt"); m.loss = o.optDouble("ls"); m.uci = o.optString("u"); m.comment = o.optString("comment");
+            m.beforeCp = o.optInt("bc"); m.cpl = o.optInt("cpl"); m.explanation = o.optString("ex"); m.forced = o.optBoolean("fo"); m.lines = linesOf(o.optJSONArray("lines"));
             return m;
         }
     }
+    static JSONArray linesJson(List<Review.PvLine> lines) throws JSONException {
+        JSONArray a = new JSONArray();
+        for (Review.PvLine l : lines) a.put(new JSONObject().put("m", l.uci).put("c", l.cp).put("s", l.san));
+        return a;
+    }
+    static List<Review.PvLine> linesOf(JSONArray a) {
+        List<Review.PvLine> out = new ArrayList<>();
+        if (a != null) for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null) out.add(new Review.PvLine(o.optString("m"), o.optInt("c"), o.optString("s")));
+        }
+        return out;
+    }
+    /** Depth of the completed post-game review, 0 if none. */
+    int reviewDepth, startCp; List<Review.PvLine> startLines = new ArrayList<>();
     long id, started, updated; boolean userWhite = true; String mode = "Analysis", result = "In progress", opening = "", pgnResult = "*", startFen = Fen.START;
     final Map<String, String> headers = new LinkedHashMap<>();
     final List<Move> moves = new ArrayList<>();
@@ -40,8 +59,24 @@ final class Game {
         return n == 0 ? -1 : (int) Math.round(sum / n);
     }
     static String evalText(int cp) {
+        if (Math.abs(cp) >= 10000) return cp > 0 ? "1-0" : "0-1";
         if (Math.abs(cp) >= 9000) return (cp > 0 ? "+M" : "-M") + (10000 - Math.abs(cp));
         return String.format(java.util.Locale.US, "%+.2f", cp / 100.0);
+    }
+    /** Stores a finished review. Imported comments and SAN survive. Returns false if the game changed meanwhile. */
+    synchronized boolean apply(Review.Report r, int depth) {
+        if (r.moves.size() != moves.size()) return false;
+        for (int i = 0; i < moves.size(); i++) if (!moves.get(i).uci.equals(r.moves.get(i).uci)) return false;
+        for (int i = 0; i < moves.size(); i++) {
+            Review.MoveReview v = r.moves.get(i); Move m = moves.get(i);
+            m.white = v.white; m.san = v.san; m.fen = v.fenAfter; m.label = v.label; m.best = v.bestUci; m.bestSan = v.bestSan;
+            m.evalCp = v.after; m.beforeCp = v.before; m.cpl = v.cpl; m.loss = v.loss; m.forced = v.forced; m.explanation = v.explanation; m.lines = v.lines;
+            m.playedTo = Fen.sq(v.uci.substring(2, 4));
+            m.bestFrom = v.bestUci.isEmpty() ? -1 : Fen.sq(v.bestUci.substring(0, 2));
+            m.bestTo = v.bestUci.isEmpty() ? -1 : Fen.sq(v.bestUci.substring(2, 4));
+        }
+        mode = "Analysis"; reviewDepth = depth; startCp = r.startCp; startLines = r.startLines;
+        return true;
     }
     /** "14. Nxf7" / "14... Nxf7" label for move index i. */
     String numbered(int i) {
@@ -88,12 +123,13 @@ final class Game {
     JSONObject json() throws JSONException {
         JSONArray a = new JSONArray(); for (Move m : moves) a.put(m.json());
         JSONObject h = new JSONObject(); for (Map.Entry<String, String> entry : headers.entrySet()) h.put(entry.getKey(), entry.getValue());
-        return new JSONObject().put("id", id).put("s", started).put("u", updated).put("uw", userWhite)
+        return new JSONObject().put("rd", reviewDepth).put("sc", startCp).put("sl", linesJson(startLines)).put("id", id).put("s", started).put("u", updated).put("uw", userWhite)
                 .put("mode", mode).put("result", result).put("opening", opening).put("pgnResult", pgnResult).put("startFen", startFen).put("headers", h).put("m", a);
     }
     static Game of(JSONObject o) {
         Game g = new Game(); g.id = o.optLong("id"); g.started = o.optLong("s"); g.updated = o.optLong("u"); g.userWhite = o.optBoolean("uw", true);
         g.mode = o.optString("mode", "Analysis"); g.result = o.optString("result", "In progress"); g.opening = o.optString("opening", "");
+        g.reviewDepth = o.optInt("rd"); g.startCp = o.optInt("sc"); g.startLines = linesOf(o.optJSONArray("sl"));
         g.pgnResult = o.optString("pgnResult", "*"); g.startFen = o.optString("startFen", Fen.START);
         JSONObject h = o.optJSONObject("headers"); if (h != null) { java.util.Iterator<String> keys = h.keys(); while (keys.hasNext()) { String key = keys.next(); g.headers.put(key, h.optString(key)); } }
         JSONArray a = o.optJSONArray("m"); if (a != null) for (int i = 0; i < a.length(); i++) g.moves.add(Move.of(a.optJSONObject(i)));

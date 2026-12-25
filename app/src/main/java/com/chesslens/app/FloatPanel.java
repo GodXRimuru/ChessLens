@@ -103,7 +103,10 @@ final class FloatPanel extends FrameLayout {
         card.addView(btns);
         xStatus = Ui.text(ctx, "", 11.5f, Ui.ACCENT, true); xStatus.setGravity(Gravity.CENTER); xStatus.setBackground(Ui.rounded(ctx, 0x2200D99A, 20, 0)); xStatus.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 6), Ui.dp(ctx, 12), Ui.dp(ctx, 6));
         LinearLayout.LayoutParams sp = Ui.lp(-2, -2); sp.topMargin = Ui.dp(ctx, 12); sp.gravity = Gravity.CENTER_HORIZONTAL; card.addView(xStatus, sp);
-        FrameLayout w = new FrameLayout(ctx); w.addView(card, new FrameLayout.LayoutParams(Ui.dp(ctx, 316), -2)); return w;
+        FrameLayout w = new FrameLayout(ctx);
+        int available = ctx.getResources().getDisplayMetrics().widthPixels - Ui.dp(ctx, 16);
+        int width = Math.min(Ui.dp(ctx, 316), Math.max(Ui.dp(ctx, 200), available));
+        w.addView(card, new FrameLayout.LayoutParams(width, -2)); return w;
     }
 
     private View ctlButton(IconView icon, String label, boolean primary, OnClickListener l, boolean isPause) {
@@ -118,24 +121,41 @@ final class FloatPanel extends FrameLayout {
         setAlpha(captureHidden ? 0f : Prefs.opacity(ctx) / 100f);
         if (dragging) { pendingRefresh = true; return; }   // never rebuild views under the user's finger
         Game g = Live.current; Game.Move m = g == null || g.moves.isEmpty() ? null : g.moves.get(g.moves.size() - 1);
-        String ev = m == null ? "--" : Game.evalText(m.evalCp);
-        if (bubbleEval != null) bubbleEval.setText(m == null ? "..." : ev);
-        if (pillEval != null) { pillEval.setText(ev); pillLabel.setText(m == null ? "scanning" : m.label); pillPause.set(Live.paused ? IconView.PLAY : IconView.PAUSE, Ui.TEXT); }
+        Live.Suggestion suggestion = Live.suggestion;
+        String ev = suggestion != null ? Game.evalText(suggestion.evalCp) : m == null ? "--" : Game.evalText(m.evalCp);
+        if (bubbleEval != null) bubbleEval.setText(ev);
+        if (pillEval != null) {
+            pillEval.setText(ev);
+            pillLabel.setText(suggestion != null ? suggestion.san : m == null ? "scanning" : m.label);
+            pillPause.set(Live.paused ? IconView.PLAY : IconView.PAUSE, Ui.TEXT);
+        }
         if (xEval != null) {
-            xSub.setText("Stockfish \u00B7 Depth " + Prefs.depth(ctx)); xEval.setText(ev);
+            xSub.setText("Stockfish \u00B7 Depth " + Prefs.depth(ctx) + " \u00B7 " + Prefs.liveTime(ctx) + " ms"); xEval.setText(ev);
             xOpening.setText(Live.opening.isEmpty() ? "Opening \u00B7 identifying..." : "Opening \u00B7 " + Live.opening);
-            float share = m == null ? 0.5f : (float) (com.chesslens.core.Rater.wp(Math.max(-1500, Math.min(1500, m.evalCp))) / 100.0);
+            int cp = suggestion != null ? suggestion.evalCp : m == null ? 0 : m.evalCp;
+            float share = suggestion == null && m == null ? 0.5f : (float) (com.chesslens.core.Rater.wp(Math.max(-1500, Math.min(1500, cp))) / 100.0);
             xBarBox.setVisibility(Prefs.evalBar(ctx) ? VISIBLE : GONE);
             xBarBox.post(() -> { ViewGroup.LayoutParams bl = xBarFill.getLayoutParams(); bl.width = Math.round(xBarBox.getWidth() * share); xBarFill.setLayoutParams(bl); });
             if (m != null) {
-                xMove.setText(g.numbered(g.moves.size() - 1));
-                if (!m.label.equals(chipLabel) || xChipHolder.getChildCount() == 0) { chipLabel = m.label; xChipHolder.removeAllViews(); xChipHolder.addView(Ui.moveChip(ctx, m.label)); }
+                xMove.setText(suggestion == null ? g.numbered(g.moves.size() - 1) : "Best move  " + suggestion.san);
+                String label = suggestion == null ? m.label : "Best";
+                if (!label.equals(chipLabel) || xChipHolder.getChildCount() == 0) {
+                    chipLabel = label; xChipHolder.removeAllViews(); xChipHolder.addView(Ui.moveChip(ctx, label));
+                }
                 int acc = g.accuracy(); xAcc.setText(acc < 0 ? "" : "Accuracy " + acc + "%");
-                xBest.setText(m.label.equals("Best") || m.label.equals("Book") || m.loss < 0.3 ? "Played the engine's top choice" : "Best was " + (m.bestSan == null ? m.best : m.bestSan));
-            } else { chipLabel = null; xChipHolder.removeAllViews(); xMove.setText("Waiting for a move"); xAcc.setText(""); xBest.setText(Live.status); }
+                xBest.setText(suggestion != null ? (suggestion.whiteToMove ? "White" : "Black") + " to move \u00B7 " + Live.status :
+                        m.label.equals("Best") || m.label.equals("Book") || m.loss < 0.3 ? "Played the engine's top choice" : "Best was " + (m.bestSan == null ? m.best : m.bestSan));
+            } else {
+                chipLabel = suggestion == null ? null : "Best"; xChipHolder.removeAllViews();
+                if (suggestion != null) xChipHolder.addView(Ui.moveChip(ctx, "Best"));
+                xMove.setText(suggestion == null ? "Waiting for a position" : "Best move  " + suggestion.san);
+                xAcc.setText("");
+                xBest.setText(suggestion == null ? Live.status : (suggestion.whiteToMove ? "White" : "Black") + " to move");
+            }
             xPauseIcon.set(Live.paused ? IconView.PLAY : IconView.PAUSE, 0xFF06241B); xPauseText.setText(Live.paused ? "Resume" : "Pause");
             xArrowIcon.set(Live.arrowsHidden ? IconView.EYE : IconView.EYEOFF, Ui.TEXT); xArrowText.setText(Live.arrowsHidden ? "Show" : "Hide");
-            xStatus.setText(Live.paused ? "Analysis paused" : "Screen tracking active"); xStatus.setTextColor(Live.paused ? Ui.GOLD : Ui.ACCENT);
+            xStatus.setText(Live.paused ? "Analysis paused" : suggestion == null ? "Waiting for a stable board" : "Live position analysis");
+            xStatus.setTextColor(Live.paused ? Ui.GOLD : Ui.ACCENT);
         }
     }
 

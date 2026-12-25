@@ -14,15 +14,39 @@ final class BoardView extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), tp = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final String G = "\u265A\u265B\u265C\u265D\u265E\u265F";   // king..pawn (filled glyphs), shown in text style below
 
+    /** Review overlays: arrows as {from, to, argb, primary}, a tint for the played move and its rating badge. */
+    private java.util.List<int[]> arrows = java.util.Collections.emptyList();
+    private int tintFrom = -1, tintTo = -1, tint, badgeSquare = -1; private Bitmap badge;
+    private int slideFrom = -1, slideTo = -1; private float slide = 1f; private android.animation.ValueAnimator animator;
+
+    void setReview(java.util.List<int[]> arrows, int from, int to, int tint, String label) {
+        this.arrows = arrows; tintFrom = from; tintTo = to; this.tint = tint; badgeSquare = label == null ? -1 : to;
+        badge = label == null ? null : BadgeArt.make(label, 96); invalidate();
+    }
+    /** Slides the piece now standing on `to` in from `from`. */
+    void slide(int from, int to) {
+        if (animator != null) animator.cancel();
+        slideFrom = from; slideTo = to; slide = 0f;
+        animator = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(160);
+        animator.addUpdateListener(a -> { slide = (float) a.getAnimatedValue(); invalidate(); });
+        animator.start();
+    }
+    @Override protected void onDetachedFromWindow() { if (animator != null) animator.cancel(); slide = 1f; super.onDetachedFromWindow(); }
+
     BoardView(Context c) { super(c); tp.setTextAlign(Paint.Align.CENTER); }
     void setCoords(boolean v) { coords = v; }
     void set(String fen, boolean flipped, int from, int to, int mark) {
         this.fen = fen == null ? Fen.START : fen; this.flipped = flipped; arrowFrom = from; arrowTo = to; this.mark = mark;
-        lastFrom = -1; checkSquare = selected = -1; legalTargets = new int[0]; invalidate();
+        lastFrom = -1; checkSquare = selected = -1; legalTargets = new int[0];
+        clearReview(); invalidate();
     }
     void setInteractive(String fen, boolean flipped, int selected, int[] legalTargets, int lastFrom, int lastTo, int checkSquare) {
         this.fen = fen == null ? Fen.START : fen; this.flipped = flipped; this.selected = selected; this.legalTargets = legalTargets == null ? new int[0] : legalTargets;
-        this.lastFrom = lastFrom; this.mark = lastTo; this.checkSquare = checkSquare; arrowFrom = arrowTo = -1; invalidate();
+        clearReview(); this.lastFrom = lastFrom; this.mark = lastTo; this.checkSquare = checkSquare; arrowFrom = arrowTo = -1; invalidate();
+    }
+    private void clearReview() {
+        if (animator != null) animator.cancel();
+        slide = 1f; arrows = java.util.Collections.emptyList(); tintFrom = tintTo = badgeSquare = -1; badge = null;
     }
     void setOnSquareTapListener(OnSquareTapListener listener) {
         tapListener = listener; setClickable(listener != null);
@@ -57,6 +81,7 @@ final class BoardView extends View {
             if (sq == selected) color = light ? 0xFFB9E6A1 : 0xFF86B75E;
             if (Prefs.checkMark(getContext()) && sq == checkSquare) color = light ? 0xFFF08080 : 0xFFCB4B4B;
             p.setColor(color); c.drawRect(x, y, x + q, y + q, p);
+            if (sq == tintFrom || sq == tintTo) { p.setColor(tint); c.drawRect(x, y, x + q, y + q, p); }
         }
         p.setColor(0xAA14392E);
         if (Prefs.legalHints(getContext())) for (int sq : legalTargets) c.drawCircle(cx(sq, q), cy(sq, q), q * (b[sq] == 0 ? 0.13f : 0.38f), p);
@@ -77,6 +102,7 @@ final class BoardView extends View {
             char ch = b[sq]; if (ch == 0) continue; boolean white = Character.isUpperCase(ch);
             int idx = "kqrbnp".indexOf(Character.toLowerCase(ch)); String g = G.charAt(idx) + "\uFE0E";
             float x = cx(sq, q), y = cy(sq, q) + off;
+            if (sq == slideTo && slide < 1f && slideFrom >= 0) { x = cx(slideFrom, q) + (x - cx(slideFrom, q)) * slide; y += (cy(slideFrom, q) - cy(sq, q)) * (1f - slide); }
             tp.setStyle(Paint.Style.STROKE); tp.setStrokeWidth(q * 0.06f); tp.setColor(white ? 0xFF15171B : 0xFFE9EAEE); c.drawText(g, x, y, tp);
             tp.setStyle(Paint.Style.FILL); tp.setColor(white ? 0xFFFFFFFF : 0xFF16181D); c.drawText(g, x, y, tp);
         }
@@ -88,6 +114,28 @@ final class BoardView extends View {
             p.setStyle(Paint.Style.FILL); Path h = new Path(); float hw = 0.26f * q;
             h.moveTo(bx - 0.04f * q * ca, by - 0.04f * q * sa); h.lineTo(ex - hw * sa, ey + hw * ca); h.lineTo(ex + hw * sa, ey - hw * ca); h.close(); c.drawPath(h, p);
         }
+        for (int i = arrows.size() - 1; i >= 0; i--) drawArrow(c, q, arrows.get(i));   // primary arrow ends up on top
+        if (badge != null && badgeSquare >= 0) {
+            float x = Math.min(getWidth() - q * 0.46f, cx(badgeSquare, q) + q * 0.1f), y = Math.max(0, cy(badgeSquare, q) - q * 0.56f);
+            c.drawBitmap(badge, null, new RectF(x, y, x + q * 0.46f, y + q * 0.46f), p);
+        }
+    }
+
+    /** Line from a dot on the origin to a dot on the target, with corner brackets around the target. */
+    private void drawArrow(Canvas c, float q, int[] a) {
+        float ax = cx(a[0], q), ay = cy(a[0], q), bx = cx(a[1], q), by = cy(a[1], q); boolean primary = a[3] == 1;
+        p.setColor(a[2]); p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(q * (primary ? 0.11f : 0.065f));
+        c.drawLine(ax, ay, bx, by, p);
+        p.setStyle(Paint.Style.FILL); c.drawCircle(bx, by, q * (primary ? 0.17f : 0.11f), p); c.drawCircle(ax, ay, q * 0.07f, p);
+        if (primary) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(q * 0.05f);
+            float h = q * 0.45f, len = q * 0.2f;
+            for (int dx = -1; dx <= 1; dx += 2) for (int dy = -1; dy <= 1; dy += 2) {
+                c.drawLine(bx + dx * h, by + dy * h, bx + dx * (h - len), by + dy * h, p);
+                c.drawLine(bx + dx * h, by + dy * h, bx + dx * h, by + dy * (h - len), p);
+            }
+        }
+        p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT);
     }
 
     private static int[] colors(Context context) {

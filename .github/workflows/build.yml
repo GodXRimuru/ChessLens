@@ -26,6 +26,12 @@ jobs:
           java -cp /tmp/core CoreTests   # run from repo root (reads assets by relative path)
           java -cp /tmp/core BotTests
 
+      - name: Game review tests (real engine)
+        run: |
+          sudo apt-get update && sudo apt-get install -y stockfish
+          javac -d /tmp/core app/src/main/java/com/chesslens/core/*.java tools/ReviewTests.java
+          java -cp /tmp/core ReviewTests /usr/games/stockfish
+
       - name: Get Stockfish for Android (official release)
         run: |
           mkdir -p app/src/main/jniLibs/arm64-v8a

@@ -8,6 +8,7 @@ import android.view.View;
 final class IconView extends View {
     static final int HOME = 0, CAPTURE = 1, ANALYSIS = 2, LIBRARY = 3, SETTINGS = 4, BACK = 5, CHEVRON = 6, SEARCH = 7, CLOSE = 8, PAUSE = 9, PLAY = 10,
             FIRST = 11, LAST = 12, PREV = 13, NEXT = 14, EYEOFF = 15, EXPAND = 16, FLIP = 17, CHECK = 18, EYE = 19, COLLAPSE = 20;
+    static final int STATS = 21, PROFILE = 22;
     private int type, color; private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); private final int px;
 
     IconView(Context c, int type, int color, int sizeDp) { super(c); this.type = type; this.color = color; px = Ui.dp(c, sizeDp); }
@@ -45,6 +46,10 @@ final class IconView extends View {
             case FLIP: l(c, 4, 9, 19, 9); t.moveTo(15, 5); t.lineTo(19, 9); t.lineTo(15, 13); c.drawPath(t, p);
                 t.reset(); l(c, 20, 15, 5, 15); t.moveTo(9, 11); t.lineTo(5, 15); t.lineTo(9, 19); c.drawPath(t, p); break;
             case CHECK: t.moveTo(5, 12.5f); t.lineTo(10, 17.5f); t.lineTo(19, 7); c.drawPath(t, p); break;
+            case STATS: p.setStyle(Paint.Style.FILL); c.drawRoundRect(4, 13, 7.5f, 20, 1, 1, p); c.drawRoundRect(10.25f, 8, 13.75f, 20, 1, 1, p); c.drawRoundRect(16.5f, 4, 20, 20, 1, 1, p); break;
+            case PROFILE:
+                c.drawCircle(12, 8, 3.5f, p); t.moveTo(4, 20); t.cubicTo(4.5f, 15.5f, 7.5f, 13.5f, 12, 13.5f);
+                t.cubicTo(16.5f, 13.5f, 19.5f, 15.5f, 20, 20); c.drawPath(t, p); break;
         }
         c.restore();
     }
