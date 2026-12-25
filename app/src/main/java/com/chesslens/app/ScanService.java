@@ -307,7 +307,7 @@ public class ScanService extends Service {
                             }
                             Live.suggestion = suggestion;
                             status(suggestion == null ? "No legal moves in this position" : "Live suggestion: " + suggestion.san);
-                        } catch (IOException e) {
+                        } catch (java.io.IOException e) {
                             Live.suggestion = null;
                             status("Engine analysis failed: " + e.getMessage());
                         }
